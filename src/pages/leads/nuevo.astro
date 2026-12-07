@@ -1,0 +1,22 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import LeadForm from '../../components/LeadForm.astro';
+import { db } from '../../server/context';
+import { loadOptions } from '../../server/options';
+
+const options = await loadOptions(db());
+const companyParam = Number(Astro.url.searchParams.get('companyId'));
+const companyId = Number.isInteger(companyParam) && companyParam > 0 ? companyParam : null;
+---
+
+<Layout title="Nuevo lead">
+  <div class="page-header">
+    <div>
+      <h1>Nuevo lead</h1>
+      <p>Registra a la persona con la que quieres hablar. Los mensajes se añaden después, desde su ficha.</p>
+    </div>
+  </div>
+  <section class="card">
+    <LeadForm options={options} defaults={{ companyId }} />
+  </section>
+</Layout>

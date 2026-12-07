@@ -1,0 +1,172 @@
+---
+import Layout from '../layouts/Layout.astro';
+import ToggleFollowUp from '../components/ToggleFollowUp.astro';
+import { db } from '../server/context';
+import { dashboardRepository } from '../server/repositories/dashboard';
+import { followUpRepository, leadRepository, messageRepository } from '../server/repositories/leads';
+import { directionLabel, formatDate, formatDateTime, relativeDay, today } from '../lib/format';
+
+const STALE_DAYS = 7;
+const database = db();
+const [summary, pending, recent, stale, allLeads] = await Promise.all([
+  dashboardRepository(database).summary(),
+  followUpRepository(database).listPending(),
+  messageRepository(database).recent(8),
+  leadRepository(database).stale(STALE_DAYS),
+  leadRepository(database).list(),
+]);
+// Leads abiertos cuyo último mensaje lo escribieron ellos: te toca contestar.
+const awaitingReply = allLeads
+  .filter((l) => l.lastMessageDirection === 'received' && !l.stageIsClosed)
+  .sort((a, b) => (a.lastMessageAt ?? '').localeCompare(b.lastMessageAt ?? ''));
+
+const todayIso = today();
+const dueNow = pending.filter((f) => f.dueDate <= todayIso);
+const { totals, weekly, byStage } = summary;
+const replyRate = totals.contacted ? Math.round((totals.replied / totals.contacted) * 100) : null;
+---
+
+<Layout title="Inicio">
+  <div class="page-header">
+    <div>
+      <h1>Hola 👋</h1>
+      <p>Lo que tienes pendiente hoy y cómo va tu búsqueda de colaboraciones.</p>
+    </div>
+    <a class="btn btn-primary" href="/leads/nuevo">+ Nuevo lead</a>
+  </div>
+
+  <section class="grid grid-stats" style="margin-bottom:1.25rem">
+    <div class="card stat">
+      <div class="label">Leads registrados</div>
+      <div class="value">{totals.leads}</div>
+    </div>
+    <div class="card stat">
+      <div class="label">Leads a los que has escrito</div>
+      <div class="value">{totals.contacted}</div>
+    </div>
+    <div class="card stat">
+      <div class="label">Leads que te han escrito</div>
+      <div class="value">{totals.replied}</div>
+      <div class="hint">{replyRate === null ? 'Aún no has enviado mensajes' : `${replyRate} % de los contactados`}</div>
+    </div>
+    <div class="card stat">
+      <div class="label">Últimos 7 días</div>
+      <div class="value">{weekly.sent} / {weekly.received}</div>
+      <div class="hint">enviados / recibidos</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Embudo</h2>
+    <div class="pipeline">
+      {
+        byStage.map((s) => (
+          <a href={`/leads?stageId=${s.id}`} class={s.isClosed ? 'closed' : undefined}>
+            <div class="n">{s.total}</div>
+            <div class="small">{s.name}</div>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+
+  {
+    awaitingReply.length > 0 && (
+      <section class="card" style="border-color:#f3d99b">
+        <h2>Te toca responder ({awaitingReply.length})</h2>
+        <ul class="list">
+          {awaitingReply.map((l) => (
+            <li class="row">
+              <div>
+                <a href={`/leads/${l.id}`}><strong>{l.fullName}</strong></a>
+                <div class="small muted">{l.companyName ?? l.contactTypeName} · {l.channelName}</div>
+              </div>
+              <span class="badge badge-warn">Te escribió el {formatDate(l.lastMessageAt)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  <div class="grid grid-2">
+    <section class="card">
+      <div class="row">
+        <h2>Seguimientos para hoy</h2>
+        <a class="small" href="/seguimientos">Ver todos ({pending.length})</a>
+      </div>
+      {
+        dueNow.length === 0 ? (
+          <p class="empty">No tienes nada vencido ni para hoy.</p>
+        ) : (
+          <ul class="list">
+            {dueNow.map((f) => (
+              <li>
+                <div class="row">
+                  <div>
+                    <a href={`/leads/${f.leadId}`}><strong>{f.leadName}</strong></a>
+                    <div class="desc">{f.description}</div>
+                    <span class={`badge ${f.dueDate < todayIso ? 'badge-danger' : 'badge-warn'}`}>
+                      {formatDate(f.dueDate)} · {relativeDay(f.dueDate)}
+                    </span>
+                  </div>
+                  <ToggleFollowUp followUp={f} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+
+    <section class="card">
+      <h2>Sin movimiento</h2>
+      <p class="muted small">Leads abiertos sin mensajes en {STALE_DAYS} días o más y sin seguimiento programado.</p>
+      {
+        stale.length === 0 ? (
+          <p class="empty">Todo al día.</p>
+        ) : (
+          <ul class="list">
+            {stale.slice(0, 8).map((l) => (
+              <li class="row">
+                <div>
+                  <a href={`/leads/${l.id}`}><strong>{l.fullName}</strong></a>
+                  <div class="small muted">{l.companyName ?? l.contactTypeName} · {l.stageName}</div>
+                </div>
+                <span class="small muted">{l.lastMessageAt ? `Último mensaje: ${formatDate(l.lastMessageAt)}` : 'Sin mensajes'}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Últimos mensajes</h2>
+    {
+      recent.length === 0 ? (
+        <p class="empty">Todavía no hay mensajes. Abre un lead y registra el primero.</p>
+      ) : (
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Fecha</th><th>Lead</th><th>Canal</th><th>Dirección</th><th>Mensaje</th></tr>
+            </thead>
+            <tbody>
+              {recent.map((m) => (
+                <tr>
+                  <td class="small">{formatDateTime(m.sentAt)}</td>
+                  <td><a href={`/leads/${m.leadId}`}>{m.leadName}</a></td>
+                  <td>{m.channelName}</td>
+                  <td><span class={`badge ${m.direction === 'received' ? 'badge-ok' : 'badge-accent'}`}>{directionLabel[m.direction]}</span></td>
+                  <td class="small">{m.content.length > 120 ? `${m.content.slice(0, 120)}…` : m.content}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</Layout>

@@ -1,0 +1,88 @@
+---
+import type { Options } from '../server/options';
+
+interface Props {
+  options: Options;
+  lead?: {
+    id: number;
+    fullName: string;
+    headline: string | null;
+    profileUrl: string | null;
+    location: string | null;
+    notes: string | null;
+    contactTypeId: number;
+    companyId: number | null;
+    channelId: number;
+    stageId: number;
+  };
+  /** Valores por defecto para un lead nuevo (por ejemplo, la agencia desde la que se crea). */
+  defaults?: { companyId?: number | null };
+}
+
+const { options, lead, defaults } = Astro.props;
+const isEdit = Boolean(lead);
+const api = isEdit ? `/api/leads/${lead!.id}` : '/api/leads';
+const companyId = lead?.companyId ?? defaults?.companyId ?? null;
+const linkedin = options.channels.find((c) => c.name.toLowerCase() === 'linkedin');
+const channelId = lead?.channelId ?? linkedin?.id;
+const stageId = lead?.stageId ?? options.stages[0]?.id;
+---
+
+<form class="stack" data-api={api} data-method={isEdit ? 'PUT' : 'POST'} data-redirect="/leads/{id}" novalidate>
+  <p class="form-error" role="alert"></p>
+  <div class="form-grid">
+    <label class="field">
+      <span>Nombre completo *</span>
+      <input name="fullName" value={lead?.fullName} required maxlength="120" autocomplete="off" />
+    </label>
+    <label class="field">
+      <span>Cargo o titular</span>
+      <input name="headline" value={lead?.headline} maxlength="200" placeholder="Account Manager en ..." />
+    </label>
+    <label class="field">
+      <span>URL del perfil</span>
+      <input name="profileUrl" type="url" value={lead?.profileUrl} placeholder="https://www.linkedin.com/in/..." />
+      <small>Sirve para no registrar dos veces a la misma persona.</small>
+    </label>
+    <label class="field">
+      <span>Ubicación</span>
+      <input name="location" value={lead?.location} maxlength="120" placeholder="Madrid, España" />
+    </label>
+    <label class="field">
+      <span>Tipo de contacto *</span>
+      <select name="contactTypeId" data-type="number" required>
+        <option value="">Elige…</option>
+        {options.contactTypes.map((t) => <option value={t.id} selected={t.id === lead?.contactTypeId}>{t.name}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Agencia</span>
+      <select name="companyId" data-type="number">
+        <option value="">— Sin agencia (autónomo) —</option>
+        {options.companies.map((c) => <option value={c.id} selected={c.id === companyId}>{c.name}</option>)}
+      </select>
+      <small><a href="/agencias" target="_blank">Gestionar agencias</a></small>
+    </label>
+    <label class="field">
+      <span>Canal de origen *</span>
+      <select name="channelId" data-type="number" required>
+        <option value="">Elige…</option>
+        {options.channels.map((c) => <option value={c.id} selected={c.id === channelId}>{c.name}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Etapa *</span>
+      <select name="stageId" data-type="number" required>
+        {options.stages.map((s) => <option value={s.id} selected={s.id === stageId}>{s.name}</option>)}
+      </select>
+    </label>
+    <label class="field full">
+      <span>Notas</span>
+      <textarea name="notes" maxlength="4000" placeholder="Qué servicios ofrece, cómo lo conociste, por qué te interesa colaborar...">{lead?.notes}</textarea>
+    </label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">{isEdit ? 'Guardar cambios' : 'Crear lead'}</button>
+    <a class="btn" href={isEdit ? `/leads/${lead!.id}` : '/leads'}>Cancelar</a>
+  </div>
+</form>

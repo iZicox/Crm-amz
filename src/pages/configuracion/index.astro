@@ -1,0 +1,198 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../server/context';
+import { catalogRepository } from '../../server/repositories/catalogs';
+import { stageRepository } from '../../server/repositories/stages';
+
+const database = db();
+const [contactTypes, channels, stages] = await Promise.all([
+  catalogRepository(database, 'contact-types').listWithUsage(),
+  catalogRepository(database, 'channels').listWithUsage(),
+  stageRepository(database).listWithUsage(),
+]);
+
+const catalogs = [
+  {
+    id: 'tipos',
+    title: 'Tipos de contacto',
+    help: 'Qué papel tiene la persona: responsable de agencia, gestor autónomo, compañero del curso...',
+    api: '/api/contact-types',
+    rows: contactTypes,
+  },
+  {
+    id: 'canales',
+    title: 'Canales',
+    help: 'Por dónde conoces o hablas con cada persona: LinkedIn, la comunidad del curso, correo...',
+    api: '/api/channels',
+    rows: channels,
+  },
+];
+
+const nextPosition = (stages.at(-1)?.position ?? 0) + 1;
+---
+
+<Layout title="Configuración">
+  <div class="page-header">
+    <div>
+      <h1>Configuración</h1>
+      <p>Catálogos que usan los leads. Solo se puede borrar un elemento si ningún lead ni mensaje lo usa.</p>
+    </div>
+  </div>
+
+  <nav class="subnav">
+    <a class="btn btn-sm" href="#tipos">Tipos de contacto</a>
+    <a class="btn btn-sm" href="#canales">Canales</a>
+    <a class="btn btn-sm" href="#etapas">Etapas</a>
+  </nav>
+
+  {
+    catalogs.map((cat) => (
+      <section class="card" id={cat.id}>
+        <h2>{cat.title}</h2>
+        <p class="muted small">{cat.help}</p>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              {cat.rows.map((r) => (
+                <tr>
+                  <td>
+                    <div class="row">
+                      <div>
+                        <strong>{r.name}</strong>
+                        {r.description && <div class="small muted">{r.description}</div>}
+                      </div>
+                      <div class="form-actions">
+                        <span class="small muted">
+                          {r.leadCount} leads{r.messageCount ? ` · ${r.messageCount} mensajes` : ''}
+                        </span>
+                        <button
+                          class="btn btn-sm btn-danger"
+                          type="button"
+                          data-delete={`${cat.api}/${r.id}`}
+                          data-confirm={`¿Borrar «${r.name}»?`}
+                          disabled={r.leadCount + r.messageCount > 0}
+                          title={r.leadCount + r.messageCount > 0 ? 'Está en uso: cambia antes los leads o mensajes que lo usan.' : undefined}
+                        >
+                          Borrar
+                        </button>
+                      </div>
+                    </div>
+                    <details class="inline-edit">
+                      <summary>Editar</summary>
+                      <form class="form-grid" data-api={`${cat.api}/${r.id}`} data-method="PUT" novalidate>
+                        <p class="form-error full" role="alert" />
+                        <label class="field">
+                          <span>Nombre *</span>
+                          <input name="name" value={r.name} required maxlength="80" />
+                        </label>
+                        <label class="field">
+                          <span>Descripción</span>
+                          <input name="description" value={r.description} maxlength="300" />
+                        </label>
+                        <div class="form-actions full">
+                          <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
+                        </div>
+                      </form>
+                    </details>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3 style="margin-top:1.25rem">Añadir</h3>
+        <form class="form-grid" data-api={cat.api} data-method="POST" novalidate>
+          <p class="form-error full" role="alert" />
+          <label class="field">
+            <span>Nombre *</span>
+            <input name="name" required maxlength="80" />
+          </label>
+          <label class="field">
+            <span>Descripción</span>
+            <input name="description" maxlength="300" />
+          </label>
+          <div class="form-actions full">
+            <button class="btn btn-primary btn-sm" type="submit">Añadir</button>
+          </div>
+        </form>
+      </section>
+    ))
+  }
+
+  <section class="card" id="etapas">
+    <h2>Etapas del embudo</h2>
+    <p class="muted small">
+      El orden define cómo se ordenan los leads y el embudo del inicio. Las etapas «cerradas» (por ejemplo, Colaborando o
+      Descartado) no aparecen como pendientes.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          {
+            stages.map((s) => (
+              <tr>
+                <td>
+                  <div class="row">
+                    <div>
+                      <span class="badge">{s.position}</span> <strong>{s.name}</strong>
+                      {s.isClosed && <span class="badge">cerrada</span>}
+                    </div>
+                    <div class="form-actions">
+                      <a class="small" href={`/leads?stageId=${s.id}`}>{s.leadCount} leads</a>
+                      <button
+                        class="btn btn-sm btn-danger"
+                        type="button"
+                        data-delete={`/api/stages/${s.id}`}
+                        data-confirm={`¿Borrar la etapa «${s.name}»?`}
+                        disabled={s.leadCount > 0}
+                        title={s.leadCount > 0 ? 'Hay leads en esta etapa: muévelos antes a otra.' : undefined}
+                      >
+                        Borrar
+                      </button>
+                    </div>
+                  </div>
+                  <details class="inline-edit">
+                    <summary>Editar</summary>
+                    <form class="form-grid" data-api={`/api/stages/${s.id}`} data-method="PUT" novalidate>
+                      <p class="form-error full" role="alert" />
+                      <label class="field">
+                        <span>Nombre *</span>
+                        <input name="name" value={s.name} required maxlength="80" />
+                      </label>
+                      <label class="field">
+                        <span>Orden</span>
+                        <input name="position" type="number" data-type="number" min="0" value={s.position} />
+                      </label>
+                      <label class="check">
+                        <input type="checkbox" name="isClosed" checked={s.isClosed} /> Etapa cerrada
+                      </label>
+                      <div class="form-actions full">
+                        <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
+                      </div>
+                    </form>
+                  </details>
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <h3 style="margin-top:1.25rem">Añadir etapa</h3>
+    <form class="form-grid" data-api="/api/stages" data-method="POST" novalidate>
+      <p class="form-error full" role="alert"></p>
+      <label class="field">
+        <span>Nombre *</span>
+        <input name="name" required maxlength="80" />
+      </label>
+      <label class="field">
+        <span>Orden</span>
+        <input name="position" type="number" data-type="number" min="0" value={nextPosition} />
+      </label>
+      <label class="check"><input type="checkbox" name="isClosed" /> Etapa cerrada</label>
+      <div class="form-actions full">
+        <button class="btn btn-primary btn-sm" type="submit">Añadir</button>
+      </div>
+    </form>
+  </section>
+</Layout>

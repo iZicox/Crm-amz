@@ -1,0 +1,28 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import LeadForm from '../../../components/LeadForm.astro';
+import { db } from '../../../server/context';
+import { leadRepository } from '../../../server/repositories/leads';
+import { loadOptions } from '../../../server/options';
+
+const id = Number(Astro.params.id);
+const database = db();
+const lead = Number.isInteger(id) && id > 0 ? await leadRepository(database).get(id) : null;
+if (!lead) return Astro.rewrite('/404');
+const options = await loadOptions(database);
+---
+
+<Layout title={`Editar ${lead.fullName}`}>
+  <div class="page-header">
+    <div>
+      <h1>Editar lead</h1>
+      <p>{lead.fullName}</p>
+    </div>
+    <button class="btn btn-danger" type="button" data-delete={`/api/leads/${lead.id}`} data-redirect="/leads" data-confirm={`¿Borrar a ${lead.fullName}? También se borrarán sus mensajes y seguimientos.`}>
+      Borrar lead
+    </button>
+  </div>
+  <section class="card">
+    <LeadForm options={options} lead={lead} />
+  </section>
+</Layout>

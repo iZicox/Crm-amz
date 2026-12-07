@@ -1,0 +1,58 @@
+---
+import type { Channel } from '../server/db/schema';
+import { nowLocal } from '../lib/format';
+
+interface Props {
+  leadId: number;
+  channels: Channel[];
+  defaultChannelId?: number;
+  message?: { id: number; channelId: number; direction: 'sent' | 'received'; sentAt: string; content: string };
+}
+
+const { leadId, channels, defaultChannelId, message } = Astro.props;
+const isEdit = Boolean(message);
+const direction = message?.direction ?? 'sent';
+const channelId = message?.channelId ?? defaultChannelId;
+---
+
+<form
+  class="stack"
+  data-api={isEdit ? `/api/messages/${message!.id}` : `/api/leads/${leadId}/messages`}
+  data-method={isEdit ? 'PUT' : 'POST'}
+  novalidate
+>
+  <p class="form-error" role="alert"></p>
+  <div class="form-grid">
+    <div class="field">
+      <span>Dirección *</span>
+      <div class="radio-group">
+        <label class="check"><input type="radio" name="direction" value="sent" checked={direction === 'sent'} /> Lo envié yo</label>
+        <label class="check"><input type="radio" name="direction" value="received" checked={direction === 'received'} /> Lo recibí</label>
+      </div>
+    </div>
+    <label class="field">
+      <span>Canal *</span>
+      <select name="channelId" data-type="number" required>
+        {channels.map((c) => <option value={c.id} selected={c.id === channelId}>{c.name}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Fecha y hora *</span>
+      <input type="datetime-local" name="sentAt" value={message?.sentAt ?? nowLocal()} required />
+    </label>
+    <label class="field full">
+      <span>Mensaje *</span>
+      <textarea name="content" required maxlength="8000" placeholder="Pega aquí el texto o un resumen del mensaje">{message?.content}</textarea>
+    </label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary btn-sm" type="submit">{isEdit ? 'Guardar mensaje' : 'Registrar mensaje'}</button>
+    {
+      isEdit && (
+        <button class="btn btn-danger btn-sm" type="button" data-delete={`/api/messages/${message!.id}`} data-confirm="¿Borrar este mensaje?">
+          Borrar
+        </button>
+      )
+    }
+  </div>
+</form>

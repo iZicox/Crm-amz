@@ -1,0 +1,41 @@
+---
+import type { Company } from '../server/db/schema';
+
+interface Props {
+  company?: Company;
+}
+
+const { company } = Astro.props;
+const isEdit = Boolean(company);
+---
+
+<form
+  class="stack"
+  data-api={isEdit ? `/api/companies/${company!.id}` : '/api/companies'}
+  data-method={isEdit ? 'PUT' : 'POST'}
+  data-redirect={isEdit ? undefined : '/agencias/{id}'}
+  novalidate
+>
+  <p class="form-error" role="alert"></p>
+  <div class="form-grid">
+    <label class="field">
+      <span>Nombre *</span>
+      <input name="name" value={company?.name} required maxlength="120" />
+    </label>
+    <label class="field">
+      <span>Web</span>
+      <input name="website" type="url" value={company?.website} placeholder="https://..." />
+    </label>
+    <label class="field">
+      <span>Página de LinkedIn</span>
+      <input name="linkedinUrl" type="url" value={company?.linkedinUrl} placeholder="https://www.linkedin.com/company/..." />
+    </label>
+    <label class="field full">
+      <span>Notas</span>
+      <textarea name="notes" maxlength="2000" placeholder="Servicios, tamaño, mercados en los que trabaja...">{company?.notes}</textarea>
+    </label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">{isEdit ? 'Guardar cambios' : 'Crear agencia'}</button>
+  </div>
+</form>

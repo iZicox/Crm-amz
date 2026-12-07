@@ -1,0 +1,61 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import CompanyForm from '../../components/CompanyForm.astro';
+import { db } from '../../server/context';
+import { companyRepository } from '../../server/repositories/companies';
+import { leadRepository } from '../../server/repositories/leads';
+
+const id = Number(Astro.params.id);
+const database = db();
+const company = Number.isInteger(id) && id > 0 ? await companyRepository(database).get(id) : null;
+if (!company) return Astro.rewrite('/404');
+const leads = await leadRepository(database).list({ companyId: id });
+---
+
+<Layout title={company.name}>
+  <div class="page-header">
+    <div>
+      <a class="small" href="/agencias">← Agencias</a>
+      <h1>{company.name}</h1>
+    </div>
+    <div class="form-actions">
+      <a class="btn" href={`/leads/nuevo?companyId=${company.id}`}>+ Contacto en esta agencia</a>
+      <button
+        class="btn btn-danger"
+        type="button"
+        data-delete={`/api/companies/${company.id}`}
+        data-redirect="/agencias"
+        data-confirm={leads.length ? `¿Borrar ${company.name}? Sus ${leads.length} contactos se quedarán sin agencia.` : `¿Borrar ${company.name}?`}
+      >
+        Borrar agencia
+      </button>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="align-items:start">
+    <section class="card">
+      <h2>Datos</h2>
+      <CompanyForm company={company} />
+    </section>
+    <section class="card">
+      <h2>Contactos ({leads.length})</h2>
+      {
+        leads.length === 0 ? (
+          <p class="empty">No hay contactos de esta agencia.</p>
+        ) : (
+          <ul class="list">
+            {leads.map((l) => (
+              <li class="row">
+                <div>
+                  <a href={`/leads/${l.id}`}><strong>{l.fullName}</strong></a>
+                  <div class="small muted">{l.headline ?? l.contactTypeName}</div>
+                </div>
+                <span class={`badge ${l.stageIsClosed ? '' : 'badge-accent'}`}>{l.stageName}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+  </div>
+</Layout>

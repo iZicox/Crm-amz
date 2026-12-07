@@ -1,0 +1,91 @@
+import { z } from 'zod';
+
+const requiredText = (max: number) =>
+  z.string({ error: 'Este campo es obligatorio.' }).trim().min(1, 'Este campo es obligatorio.').max(max);
+
+/** Texto opcional: una cadena vacía se guarda como NULL. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v ? v : null));
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => (v ? v : null))
+  .pipe(z.url({ protocol: /^https?$/, error: 'Escribe una URL completa (https://...).' }).nullable());
+
+const id = z.coerce.number({ error: 'Elige una opción.' }).int().positive('Elige una opción.');
+
+const optionalId = z
+  .union([z.coerce.number().int().positive(), z.literal(''), z.null()])
+  .optional()
+  .transform((v) => (typeof v === 'number' ? v : null));
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha no válida (AAAA-MM-DD).');
+const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Fecha y hora no válidas.');
+
+export const catalogInput = z.object({
+  name: requiredText(80),
+  description: optionalText(300),
+});
+
+export const stageInput = z.object({
+  name: requiredText(80),
+  position: z.coerce.number().int().min(0).max(1000).default(0),
+  isClosed: z.coerce.boolean().default(false),
+});
+
+export const companyInput = z.object({
+  name: requiredText(120),
+  website: optionalUrl,
+  linkedinUrl: optionalUrl,
+  notes: optionalText(2000),
+});
+
+export const leadInput = z.object({
+  fullName: requiredText(120),
+  headline: optionalText(200),
+  profileUrl: optionalUrl,
+  location: optionalText(120),
+  notes: optionalText(4000),
+  contactTypeId: id,
+  companyId: optionalId,
+  channelId: id,
+  stageId: id,
+});
+
+export const leadStageInput = z.object({ stageId: id });
+
+export const messageInput = z.object({
+  channelId: id,
+  direction: z.enum(['sent', 'received'], { error: 'Indica si lo enviaste o lo recibiste.' }),
+  sentAt: dateTime,
+  content: requiredText(8000),
+});
+
+export const followUpInput = z.object({
+  dueDate: date,
+  description: requiredText(500),
+  completed: z.coerce.boolean().default(false),
+});
+
+export const leadFilters = z.object({
+  q: z.string().trim().optional(),
+  stageId: optionalId,
+  contactTypeId: optionalId,
+  channelId: optionalId,
+  companyId: optionalId,
+});
+
+export type CatalogInput = z.infer<typeof catalogInput>;
+export type StageInput = z.infer<typeof stageInput>;
+export type CompanyInput = z.infer<typeof companyInput>;
+export type LeadInput = z.infer<typeof leadInput>;
+export type MessageInput = z.infer<typeof messageInput>;
+export type FollowUpInput = z.infer<typeof followUpInput>;
+export type LeadFilters = z.infer<typeof leadFilters>;

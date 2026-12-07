@@ -1,0 +1,15 @@
+---
+/** Botón para marcar un seguimiento como hecho (o reabrirlo) sin abrir el formulario. */
+interface Props {
+  followUp: { id: number; dueDate: string; description: string; completedAt: string | null };
+}
+const { followUp } = Astro.props;
+const done = Boolean(followUp.completedAt);
+---
+
+<form data-api={`/api/follow-ups/${followUp.id}`} data-method="PUT">
+  <input type="hidden" name="dueDate" value={followUp.dueDate} />
+  <input type="hidden" name="description" value={followUp.description} />
+  <input type="checkbox" name="completed" checked={!done} hidden />
+  <button class={`btn btn-sm ${done ? '' : 'btn-primary'}`} type="submit">{done ? 'Reabrir' : 'Hecho'}</button>
+</form>

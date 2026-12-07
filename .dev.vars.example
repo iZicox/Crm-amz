@@ -1,0 +1,4 @@
+# Copia este fichero como .dev.vars para probar el inicio de sesión en local.
+# Sin AUTH_PASSWORD, la app solo abre desde localhost.
+AUTH_USER=admin
+AUTH_PASSWORD=cambia-esta-contraseña

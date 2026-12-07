@@ -1,0 +1,129 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../server/context';
+import { leadRepository } from '../../server/repositories/leads';
+import { loadOptions } from '../../server/options';
+import { leadFilters, type LeadFilters } from '../../lib/validation';
+import { formatDate, relativeDay, today } from '../../lib/format';
+
+const parsed = leadFilters.safeParse(Object.fromEntries(Astro.url.searchParams));
+const filters: Partial<LeadFilters> = parsed.success ? parsed.data : {};
+const database = db();
+const [leads, options] = await Promise.all([leadRepository(database).list(filters), loadOptions(database)]);
+const hasFilters = Object.values(filters).some((v) => v !== null && v !== undefined && v !== '');
+const todayIso = today();
+---
+
+<Layout title="Leads">
+  <div class="page-header">
+    <div>
+      <h1>Leads</h1>
+      <p>Agencias, gestores autónomos y compañeros del curso con los que te gustaría colaborar.</p>
+    </div>
+    <a class="btn btn-primary" href="/leads/nuevo">+ Nuevo lead</a>
+  </div>
+
+  <form class="card filters" method="get">
+    <label class="field">
+      <span>Buscar</span>
+      <input name="q" value={filters.q} placeholder="Nombre, cargo, agencia o notas" />
+    </label>
+    <label class="field">
+      <span>Etapa</span>
+      <select name="stageId">
+        <option value="">Todas</option>
+        {options.stages.map((s) => <option value={s.id} selected={s.id === filters.stageId}>{s.name}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Tipo</span>
+      <select name="contactTypeId">
+        <option value="">Todos</option>
+        {options.contactTypes.map((t) => <option value={t.id} selected={t.id === filters.contactTypeId}>{t.name}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Canal</span>
+      <select name="channelId">
+        <option value="">Todos</option>
+        {options.channels.map((c) => <option value={c.id} selected={c.id === filters.channelId}>{c.name}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Agencia</span>
+      <select name="companyId">
+        <option value="">Todas</option>
+        {options.companies.map((c) => <option value={c.id} selected={c.id === filters.companyId}>{c.name}</option>)}
+      </select>
+    </label>
+    <div class="form-actions">
+      <button class="btn" type="submit">Filtrar</button>
+      {hasFilters && <a class="small" href="/leads">Quitar filtros</a>}
+    </div>
+  </form>
+
+  <section class="card">
+    {
+      leads.length === 0 ? (
+        <p class="empty">
+          {hasFilters ? 'Ningún lead coincide con los filtros.' : 'Aún no tienes leads. Empieza registrando el primero.'}
+        </p>
+      ) : (
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Tipo / agencia</th>
+                <th>Canal</th>
+                <th>Etapa</th>
+                <th>Último mensaje</th>
+                <th>Próximo seguimiento</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leads.map((l) => (
+                <tr>
+                  <td>
+                    <a href={`/leads/${l.id}`}><strong>{l.fullName}</strong></a>
+                    {l.headline && <div class="small muted">{l.headline}</div>}
+                  </td>
+                  <td>
+                    <div>{l.contactTypeName}</div>
+                    {l.companyName && <div class="small muted">{l.companyName}</div>}
+                  </td>
+                  <td>{l.channelName}</td>
+                  <td>
+                    <span class={`badge ${l.stageIsClosed ? '' : 'badge-accent'}`}>{l.stageName}</span>
+                  </td>
+                  <td class="small">
+                    {l.lastMessageAt ? (
+                      <>
+                        {formatDate(l.lastMessageAt)}
+                        {l.lastMessageDirection === 'received' && !l.stageIsClosed && (
+                          <div><span class="badge badge-warn">Te toca responder</span></div>
+                        )}
+                      </>
+                    ) : (
+                      <span class="muted">—</span>
+                    )}
+                  </td>
+                  <td class="small">
+                    {l.nextFollowUpAt ? (
+                      <span class={`badge ${l.nextFollowUpAt < todayIso ? 'badge-danger' : l.nextFollowUpAt === todayIso ? 'badge-warn' : ''}`}>
+                        {formatDate(l.nextFollowUpAt)} · {relativeDay(l.nextFollowUpAt)}
+                      </span>
+                    ) : (
+                      <span class="muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+    <p class="small muted" style="margin:0.75rem 0 0">{leads.length} {leads.length === 1 ? 'lead' : 'leads'}</p>
+  </section>
+</Layout>

@@ -1,0 +1,61 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import CompanyForm from '../../components/CompanyForm.astro';
+import { db } from '../../server/context';
+import { companyRepository } from '../../server/repositories/companies';
+
+const companies = await companyRepository(db()).listWithUsage();
+---
+
+<Layout title="Agencias">
+  <div class="page-header">
+    <div>
+      <h1>Agencias</h1>
+      <p>Empresas a las que pertenecen tus contactos. Los gestores autónomos no necesitan agencia.</p>
+    </div>
+  </div>
+
+  <section class="card">
+    <details class="inline-edit" open={companies.length === 0}>
+      <summary class="btn btn-primary">+ Nueva agencia</summary>
+      <CompanyForm />
+    </details>
+  </section>
+
+  <section class="card">
+    {
+      companies.length === 0 ? (
+        <p class="empty">Aún no has registrado ninguna agencia.</p>
+      ) : (
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Nombre</th><th>Web</th><th>LinkedIn</th><th>Contactos</th><th></th></tr>
+            </thead>
+            <tbody>
+              {companies.map((c) => (
+                <tr>
+                  <td><a href={`/agencias/${c.id}`}><strong>{c.name}</strong></a></td>
+                  <td class="small">{c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer">{new URL(c.website).hostname}</a> : '—'}</td>
+                  <td class="small">{c.linkedinUrl ? <a href={c.linkedinUrl} target="_blank" rel="noopener noreferrer">Ver ↗</a> : '—'}</td>
+                  <td><a href={`/leads?companyId=${c.id}`}>{c.leadCount}</a></td>
+                  <td class="actions">
+                    <a class="btn btn-sm" href={`/agencias/${c.id}`}>Editar</a>
+                    <button
+                      class="btn btn-sm btn-danger"
+                      type="button"
+                      data-delete={`/api/companies/${c.id}`}
+                      data-confirm={c.leadCount ? `¿Borrar ${c.name}? Sus ${c.leadCount} contactos se quedarán sin agencia.` : `¿Borrar ${c.name}?`}
+                    >
+                      Borrar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</Layout>

@@ -1,0 +1,43 @@
+---
+import { addDays, today } from '../lib/format';
+
+interface Props {
+  leadId: number;
+  followUp?: { id: number; dueDate: string; description: string; completedAt: string | null };
+}
+
+const { leadId, followUp } = Astro.props;
+const isEdit = Boolean(followUp);
+---
+
+<form
+  class="stack"
+  data-api={isEdit ? `/api/follow-ups/${followUp!.id}` : `/api/leads/${leadId}/follow-ups`}
+  data-method={isEdit ? 'PUT' : 'POST'}
+  novalidate
+>
+  <p class="form-error" role="alert"></p>
+  <div class="form-grid">
+    <label class="field">
+      <span>Fecha *</span>
+      <input type="date" name="dueDate" value={followUp?.dueDate ?? addDays(today(), 3)} required />
+    </label>
+    <label class="field full">
+      <span>Qué hay que hacer *</span>
+      <input name="description" value={followUp?.description} required maxlength="500" placeholder="Escribirle de nuevo si no ha respondido" />
+    </label>
+    <label class="check">
+      <input type="checkbox" name="completed" checked={Boolean(followUp?.completedAt)} /> Hecho
+    </label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary btn-sm" type="submit">{isEdit ? 'Guardar' : 'Añadir seguimiento'}</button>
+    {
+      isEdit && (
+        <button class="btn btn-danger btn-sm" type="button" data-delete={`/api/follow-ups/${followUp!.id}`} data-confirm="¿Borrar este seguimiento?">
+          Borrar
+        </button>
+      )
+    }
+  </div>
+</form>

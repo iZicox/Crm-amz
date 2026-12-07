@@ -1,0 +1,89 @@
+---
+import Layout from '../layouts/Layout.astro';
+import FollowUpForm from '../components/FollowUpForm.astro';
+import ToggleFollowUp from '../components/ToggleFollowUp.astro';
+import { db } from '../server/context';
+import { followUpRepository } from '../server/repositories/leads';
+import { formatDate, relativeDay, today } from '../lib/format';
+
+const repo = followUpRepository(db());
+const [pending, completed] = await Promise.all([repo.listPending(), repo.listCompleted(20)]);
+const todayIso = today();
+
+const groups = [
+  { title: 'Vencidos', badge: 'badge-danger', items: pending.filter((f) => f.dueDate < todayIso) },
+  { title: 'Hoy', badge: 'badge-warn', items: pending.filter((f) => f.dueDate === todayIso) },
+  { title: 'Próximos', badge: '', items: pending.filter((f) => f.dueDate > todayIso) },
+];
+---
+
+<Layout title="Seguimientos">
+  <div class="page-header">
+    <div>
+      <h1>Seguimientos</h1>
+      <p>Próximas acciones con tus leads. Para crear uno nuevo, abre la ficha del lead.</p>
+    </div>
+  </div>
+
+  {
+    groups.map((g) => (
+      <section class="card">
+        <h2>
+          {g.title} <span class="badge">{g.items.length}</span>
+        </h2>
+        {g.items.length === 0 ? (
+          <p class="empty">Nada por aquí.</p>
+        ) : (
+          <ul class="list">
+            {g.items.map((f) => (
+              <li>
+                <div class="row">
+                  <div>
+                    <a href={`/leads/${f.leadId}`}>
+                      <strong>{f.leadName}</strong>
+                    </a>
+                    <div class="desc">{f.description}</div>
+                    <span class={`badge ${g.badge}`}>
+                      {formatDate(f.dueDate)} · {relativeDay(f.dueDate)}
+                    </span>
+                  </div>
+                  <ToggleFollowUp followUp={f} />
+                </div>
+                <details class="inline-edit">
+                  <summary>Editar</summary>
+                  <FollowUpForm leadId={f.leadId} followUp={f} />
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    ))
+  }
+
+  <section class="card">
+    <h2>Completados recientemente</h2>
+    {
+      completed.length === 0 ? (
+        <p class="empty">Aún no has completado ningún seguimiento.</p>
+      ) : (
+        <ul class="list">
+          {completed.map((f) => (
+            <li class="done">
+              <div class="row">
+                <div>
+                  <a href={`/leads/${f.leadId}`}>
+                    <strong>{f.leadName}</strong>
+                  </a>
+                  <div class="desc">{f.description}</div>
+                  <span class="badge badge-ok">Hecho · {formatDate(f.completedAt)}</span>
+                </div>
+                <ToggleFollowUp followUp={f} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+</Layout>

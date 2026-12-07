@@ -1,0 +1,148 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import MessageForm from '../../../components/MessageForm.astro';
+import FollowUpForm from '../../../components/FollowUpForm.astro';
+import ToggleFollowUp from '../../../components/ToggleFollowUp.astro';
+import { db } from '../../../server/context';
+import { followUpRepository, leadRepository, messageRepository } from '../../../server/repositories/leads';
+import { loadOptions } from '../../../server/options';
+import { directionLabel, formatDate, formatDateTime, relativeDay, today } from '../../../lib/format';
+
+const id = Number(Astro.params.id);
+const database = db();
+const lead = Number.isInteger(id) && id > 0 ? await leadRepository(database).get(id) : null;
+if (!lead) return Astro.rewrite('/404');
+
+const [messages, followUps, options] = await Promise.all([
+  messageRepository(database).listForLead(id),
+  followUpRepository(database).listForLead(id),
+  loadOptions(database),
+]);
+const todayIso = today();
+const lastMessage = messages[0];
+---
+
+<Layout title={lead.fullName}>
+  <div class="page-header">
+    <div>
+      <a class="small" href="/leads">← Leads</a>
+      <h1>{lead.fullName}</h1>
+      {lead.headline && <p>{lead.headline}</p>}
+      <div class="meta" style="margin-top:0.5rem">
+        <span>{lead.contactTypeName}</span>
+        {lead.companyId && <a href={`/agencias/${lead.companyId}`}>{lead.companyName}</a>}
+        <span>Origen: {lead.channelName}</span>
+        {lead.location && <span>{lead.location}</span>}
+        {lead.profileUrl && <a href={lead.profileUrl} target="_blank" rel="noopener noreferrer">Ver perfil ↗</a>}
+      </div>
+    </div>
+    <div class="form-actions">
+      <form data-api={`/api/leads/${lead.id}/stage`} data-method="PATCH" class="field">
+        <label class="small" for="stage">Etapa</label>
+        <select id="stage" name="stageId" data-type="number" data-autosubmit>
+          {options.stages.map((s) => <option value={s.id} selected={s.id === lead.stageId}>{s.name}</option>)}
+        </select>
+      </form>
+      <a class="btn" href={`/leads/${lead.id}/editar`}>Editar</a>
+      <button
+        class="btn btn-danger"
+        type="button"
+        data-delete={`/api/leads/${lead.id}`}
+        data-redirect="/leads"
+        data-confirm={`¿Borrar a ${lead.fullName}? También se borrarán sus mensajes y seguimientos.`}
+      >
+        Borrar
+      </button>
+    </div>
+  </div>
+
+  {
+    lastMessage?.direction === 'received' && !lead.stageIsClosed && (
+      <p class="card" style="background:var(--warn-soft);border-color:transparent">
+        <strong>Te toca responder:</strong> su último mensaje es del {formatDateTime(lastMessage.sentAt)}.
+      </p>
+    )
+  }
+
+  {
+    lead.notes && (
+      <section class="card">
+        <h2>Notas</h2>
+        <p class="pre" style="margin:0">{lead.notes}</p>
+      </section>
+    )
+  }
+
+  <div class="grid grid-2" style="align-items:start">
+    <section class="card">
+      <h2>Mensajes ({messages.length})</h2>
+      <details class="inline-edit" open={messages.length === 0}>
+        <summary class="btn btn-sm">+ Registrar mensaje</summary>
+        <MessageForm leadId={lead.id} channels={options.channels} defaultChannelId={lastMessage?.channelId ?? lead.channelId} />
+      </details>
+      <hr style="border:0;border-top:1px solid var(--border);margin:1rem 0" />
+      {
+        messages.length === 0 ? (
+          <p class="empty">Todavía no hay mensajes con {lead.fullName}.</p>
+        ) : (
+          <ol class="timeline">
+            {messages.map((m) => (
+              <li class={`msg ${m.direction}`}>
+                <header>
+                  <span>
+                    <span class={`badge ${m.direction === 'received' ? 'badge-ok' : 'badge-accent'}`}>{directionLabel[m.direction]}</span>
+                    <span class="small muted"> · {m.channelName}</span>
+                  </span>
+                  <span class="small muted">{formatDateTime(m.sentAt)}</span>
+                </header>
+                <p class="pre" style="margin:0 0 0.5rem">{m.content}</p>
+                <details class="inline-edit">
+                  <summary>Editar</summary>
+                  <MessageForm leadId={lead.id} channels={options.channels} message={m} />
+                </details>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+
+    <section class="card">
+      <h2>Seguimientos</h2>
+      <details class="inline-edit" open={followUps.length === 0}>
+        <summary class="btn btn-sm">+ Programar seguimiento</summary>
+        <FollowUpForm leadId={lead.id} />
+      </details>
+      <hr style="border:0;border-top:1px solid var(--border);margin:1rem 0" />
+      {
+        followUps.length === 0 ? (
+          <p class="empty">Sin seguimientos programados.</p>
+        ) : (
+          <ul class="list">
+            {followUps.map((f) => (
+              <li class={f.completedAt ? 'done' : undefined}>
+                <div class="row">
+                  <div>
+                    <div class="desc">{f.description}</div>
+                    <span
+                      class={`badge ${f.completedAt ? 'badge-ok' : f.dueDate < todayIso ? 'badge-danger' : f.dueDate === todayIso ? 'badge-warn' : ''}`}
+                    >
+                      {f.completedAt ? `Hecho · ${formatDate(f.completedAt)}` : `${formatDate(f.dueDate)} · ${relativeDay(f.dueDate)}`}
+                    </span>
+                  </div>
+                  <ToggleFollowUp followUp={f} />
+                </div>
+                <details class="inline-edit">
+                  <summary>Editar</summary>
+                  <FollowUpForm leadId={lead.id} followUp={f} />
+                </details>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+  </div>
+
+  <p class="small muted">Creado el {formatDate(lead.createdAt)} · Última modificación {formatDate(lead.updatedAt)}</p>
+</Layout>

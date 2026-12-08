@@ -70,7 +70,7 @@ const todayIso = today();
         </p>
       ) : (
         <div class="table-wrap">
-          <table>
+          <table class="table-cards">
             <thead>
               <tr>
                 <th>Nombre</th>
@@ -84,31 +84,33 @@ const todayIso = today();
             <tbody>
               {leads.map((l) => (
                 <tr>
-                  <td>
+                  <td class="cell-main">
                     <a href={`/leads/${l.id}`}><strong>{l.fullName}</strong></a>
                     {l.headline && <div class="small muted">{l.headline}</div>}
                   </td>
-                  <td>
-                    <div>{l.contactTypeName}</div>
-                    {l.companyName && <div class="small muted">{l.companyName}</div>}
+                  <td data-label="Tipo">
+                    <div class="val">
+                      <div>{l.contactTypeName}</div>
+                      {l.companyName && <div class="small muted">{l.companyName}</div>}
+                    </div>
                   </td>
-                  <td>{l.channelName}</td>
-                  <td>
+                  <td data-label="Canal">{l.channelName}</td>
+                  <td data-label="Etapa">
                     <span class={`badge ${l.stageIsClosed ? '' : 'badge-accent'}`}>{l.stageName}</span>
                   </td>
-                  <td class="small">
+                  <td class="small" data-label="Último mensaje">
                     {l.lastMessageAt ? (
-                      <>
+                      <div class="val">
                         {formatDate(l.lastMessageAt)}
                         {l.lastMessageDirection === 'received' && !l.stageIsClosed && (
                           <div><span class="badge badge-warn">Te toca responder</span></div>
                         )}
-                      </>
+                      </div>
                     ) : (
                       <span class="muted">—</span>
                     )}
                   </td>
-                  <td class="small">
+                  <td class="small" data-label="Seguimiento">
                     {l.nextFollowUpAt ? (
                       <span class={`badge ${l.nextFollowUpAt < todayIso ? 'badge-danger' : l.nextFollowUpAt === todayIso ? 'badge-warn' : ''}`}>
                         {formatDate(l.nextFollowUpAt)} · {relativeDay(l.nextFollowUpAt)}

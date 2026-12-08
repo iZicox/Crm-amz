@@ -28,17 +28,17 @@ const companies = await companyRepository(db()).listWithUsage();
         <p class="empty">Aún no has registrado ninguna agencia.</p>
       ) : (
         <div class="table-wrap">
-          <table>
+          <table class="table-cards">
             <thead>
               <tr><th>Nombre</th><th>Web</th><th>LinkedIn</th><th>Contactos</th><th></th></tr>
             </thead>
             <tbody>
               {companies.map((c) => (
                 <tr>
-                  <td><a href={`/agencias/${c.id}`}><strong>{c.name}</strong></a></td>
-                  <td class="small">{c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer">{new URL(c.website).hostname}</a> : '—'}</td>
-                  <td class="small">{c.linkedinUrl ? <a href={c.linkedinUrl} target="_blank" rel="noopener noreferrer">Ver ↗</a> : '—'}</td>
-                  <td><a href={`/leads?companyId=${c.id}`}>{c.leadCount}</a></td>
+                  <td class="cell-main"><a href={`/agencias/${c.id}`}><strong>{c.name}</strong></a></td>
+                  <td class="small" data-label="Web">{c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer">{new URL(c.website).hostname}</a> : '—'}</td>
+                  <td class="small" data-label="LinkedIn">{c.linkedinUrl ? <a href={c.linkedinUrl} target="_blank" rel="noopener noreferrer">Ver ↗</a> : '—'}</td>
+                  <td data-label="Contactos"><a href={`/leads?companyId=${c.id}`}>{c.leadCount}</a></td>
                   <td class="actions">
                     <a class="btn btn-sm" href={`/agencias/${c.id}`}>Editar</a>
                     <button

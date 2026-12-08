@@ -36,7 +36,7 @@ const lastMessage = messages[0];
         {lead.profileUrl && <a href={lead.profileUrl} target="_blank" rel="noopener noreferrer">Ver perfil ↗</a>}
       </div>
     </div>
-    <div class="form-actions">
+    <div class="form-actions lead-actions">
       <form data-api={`/api/leads/${lead.id}/stage`} data-method="PATCH" class="field">
         <label class="small" for="stage">Etapa</label>
         <select id="stage" name="stageId" data-type="number" data-autosubmit>

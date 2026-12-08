@@ -149,18 +149,18 @@ const replyRate = totals.contacted ? Math.round((totals.replied / totals.contact
         <p class="empty">Todavía no hay mensajes. Abre un lead y registra el primero.</p>
       ) : (
         <div class="table-wrap">
-          <table>
+          <table class="table-cards">
             <thead>
               <tr><th>Fecha</th><th>Lead</th><th>Canal</th><th>Dirección</th><th>Mensaje</th></tr>
             </thead>
             <tbody>
               {recent.map((m) => (
                 <tr>
-                  <td class="small">{formatDateTime(m.sentAt)}</td>
-                  <td><a href={`/leads/${m.leadId}`}>{m.leadName}</a></td>
-                  <td>{m.channelName}</td>
-                  <td><span class={`badge ${m.direction === 'received' ? 'badge-ok' : 'badge-accent'}`}>{directionLabel[m.direction]}</span></td>
-                  <td class="small">{m.content.length > 120 ? `${m.content.slice(0, 120)}…` : m.content}</td>
+                  <td class="small" data-label="Fecha">{formatDateTime(m.sentAt)}</td>
+                  <td class="cell-main"><a href={`/leads/${m.leadId}`}><strong>{m.leadName}</strong></a></td>
+                  <td data-label="Canal">{m.channelName}</td>
+                  <td data-label="Dirección"><span class={`badge ${m.direction === 'received' ? 'badge-ok' : 'badge-accent'}`}>{directionLabel[m.direction]}</span></td>
+                  <td class="small cell-text">{m.content.length > 120 ? `${m.content.slice(0, 120)}…` : m.content}</td>
                 </tr>
               ))}
             </tbody>

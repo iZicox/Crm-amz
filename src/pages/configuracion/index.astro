@@ -3,12 +3,15 @@ import Layout from '../../layouts/Layout.astro';
 import { db } from '../../server/context';
 import { catalogRepository } from '../../server/repositories/catalogs';
 import { stageRepository } from '../../server/repositories/stages';
+import { mcpTokenRepository } from '../../server/repositories/mcp-tokens';
+import { formatDate, formatDateTime } from '../../lib/format';
 
 const database = db();
-const [contactTypes, channels, stages] = await Promise.all([
+const [contactTypes, channels, stages, tokens] = await Promise.all([
   catalogRepository(database, 'contact-types').listWithUsage(),
   catalogRepository(database, 'channels').listWithUsage(),
   stageRepository(database).listWithUsage(),
+  mcpTokenRepository(database).list(),
 ]);
 
 const catalogs = [
@@ -39,10 +42,11 @@ const nextPosition = (stages.at(-1)?.position ?? 0) + 1;
     </div>
   </div>
 
-  <nav class="subnav">
+  <nav class="subnav" aria-label="Secciones">
     <a class="btn btn-sm" href="#tipos">Tipos de contacto</a>
     <a class="btn btn-sm" href="#canales">Canales</a>
     <a class="btn btn-sm" href="#etapas">Etapas</a>
+    <a class="btn btn-sm" href="#mcp">Acceso MCP</a>
   </nav>
 
   {
@@ -194,5 +198,95 @@ const nextPosition = (stages.at(-1)?.position ?? 0) + 1;
         <button class="btn btn-primary btn-sm" type="submit">Añadir</button>
       </div>
     </form>
+  </section>
+
+  <section class="card" id="mcp">
+    <h2>Acceso MCP</h2>
+    <p class="muted small">
+      El servidor MCP (<code>/mcp</code>) permite que un asistente de IA lea y modifique este CRM. Para conectarlo necesita un
+      token: créalo aquí, cópialo y úsalo al instalar el MCP.
+    </p>
+
+    <form class="form-grid" id="token-form" data-api="/api/mcp-tokens" data-method="POST" data-on-success="show-token" novalidate>
+      <p class="form-error full" role="alert"></p>
+      <label class="field">
+        <span>Nombre *</span>
+        <input name="name" required maxlength="80" placeholder="Claude Code en mi portátil" />
+        <small>Para reconocerlo después en la lista.</small>
+      </label>
+      <label class="field">
+        <span>Caducidad *</span>
+        <select name="expiresIn" required>
+          <option value="never">Sin expiración</option>
+          <option value="7d">7 días</option>
+          <option value="30d" selected>30 días</option>
+          <option value="90d">90 días</option>
+          <option value="365d">1 año</option>
+        </select>
+      </label>
+      <div class="form-actions full">
+        <button class="btn btn-primary" type="submit">Crear token MCP</button>
+      </div>
+    </form>
+
+    <div id="token-result" hidden>
+      <p class="form-error" style="background:var(--warn-soft);color:var(--warn)" role="alert">
+        Copia el token ahora. Solo se muestra una vez: no queda guardado y no se podrá volver a ver. Si lo pierdes, crea otro y
+        revoca este.
+      </p>
+      <div class="field">
+        <span>Token «<span data-token-name></span>»</span>
+        <pre class="pre token-box" id="token-value" data-token></pre>
+      </div>
+      <div class="form-actions" style="margin:0.75rem 0 1.25rem">
+        <button class="btn btn-primary" type="button" data-copy="#token-value">Copiar token</button>
+        <a class="btn" href="/configuracion#mcp" onclick="location.reload(); return false;">Ya lo he copiado</a>
+      </div>
+      <div class="field">
+        <span>Instalarlo en Claude Code</span>
+        <pre class="pre token-box" id="token-command" data-token-inline='claude mcp add --transport http crm-amz {origin}/mcp --header "Authorization: Bearer {token}"'></pre>
+        <div class="form-actions"><button class="btn btn-sm" type="button" data-copy="#token-command">Copiar comando</button></div>
+        <small>En otros clientes MCP usa la URL <code>/mcp</code> con la cabecera <code>Authorization: Bearer &lt;token&gt;</code>.</small>
+      </div>
+    </div>
+
+    <div id="token-list">
+    <h3 style="margin-top:1.5rem">Tokens creados</h3>
+    {
+      tokens.length === 0 ? (
+        <p class="empty">Aún no hay ningún token. Sin token, el MCP rechaza todas las conexiones.</p>
+      ) : (
+        <ul class="list">
+          {tokens.map((t) => (
+            <li>
+              <div class="row">
+                <div>
+                  <strong>{t.name}</strong>{' '}
+                  {t.expired ? (
+                    <span class="badge badge-danger">Caducado</span>
+                  ) : (
+                    <span class="badge badge-ok">Activo</span>
+                  )}
+                  <div class="small muted">
+                    <code>{t.tokenPrefix}…</code> · creado {formatDate(t.createdAt)} ·{' '}
+                    {t.expiresAt ? `caduca ${formatDate(t.expiresAt)}` : 'sin expiración'} ·{' '}
+                    {t.lastUsedAt ? `último uso ${formatDateTime(t.lastUsedAt.slice(0, 16))} UTC` : 'sin usar'}
+                  </div>
+                </div>
+                <button
+                  class="btn btn-sm btn-danger"
+                  type="button"
+                  data-delete={`/api/mcp-tokens/${t.id}`}
+                  data-confirm={`¿Revocar «${t.name}»? Los clientes que lo usen dejarán de poder conectarse.`}
+                >
+                  Revocar
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    </div>
   </section>
 </Layout>

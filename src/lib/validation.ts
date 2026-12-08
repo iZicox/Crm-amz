@@ -82,6 +82,21 @@ export const leadFilters = z.object({
   companyId: optionalId,
 });
 
+export const TOKEN_EXPIRATIONS = {
+  never: null,
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+  '365d': 365,
+} as const;
+
+export const mcpTokenInput = z.object({
+  name: requiredText(80),
+  expiresIn: z.enum(Object.keys(TOKEN_EXPIRATIONS) as [keyof typeof TOKEN_EXPIRATIONS, ...(keyof typeof TOKEN_EXPIRATIONS)[]], {
+    error: 'Elige cuándo caduca.',
+  }),
+});
+
 export const staleQuery = z.object({ days: z.coerce.number().int().min(1).max(365).default(7) });
 
 export type CatalogInput = z.infer<typeof catalogInput>;

@@ -49,9 +49,10 @@ leads         (id, full_name, headline, profile_url UNIQUE, location, notes,
 messages      (id, lead_id → leads, channel_id → channels,
                direction ∈ {sent, received}, sent_at, content)
 follow_ups    (id, lead_id → leads, due_date, description, completed_at)
+mcp_tokens    (id, name, token_hash UNIQUE, token_prefix, expires_at, last_used_at)
 ```
 
-Todas las tablas tienen además `created_at` y `updated_at`.
+Todas las tablas tienen además `created_at` (y `updated_at`, salvo `mcp_tokens`).
 
 - **1FN**: todos los valores son atómicos. Los mensajes y los seguimientos de un lead van en sus propias tablas,
   no en columnas repetidas ni en listas.
@@ -73,6 +74,31 @@ Reglas de integridad:
 
 El esquema está en `src/server/db/schema.ts` y las migraciones SQL en `drizzle/`. La migración
 `0001_seed_catalogs.sql` crea los valores iniciales de los catálogos.
+
+## Servidor MCP
+
+El Worker expone un servidor MCP (Streamable HTTP) en `/mcp`. **No accede a la base de datos**: cada
+herramienta llama a la API REST de `/api` dentro del propio Worker, así que usa la misma validación y las
+mismas reglas de integridad que la web (`src/server/mcp.ts`).
+
+**Crear un token:** en la web, `Configuración → Acceso MCP`. Elige un nombre y una caducidad (sin expiración,
+7 días, 30, 90 o 1 año). El token se muestra **una sola vez**, junto con el comando de instalación. En la base de datos
+solo se guarda su huella SHA-256 y un prefijo para reconocerlo en la lista; si lo pierdes, crea otro y revoca el anterior.
+Un token caducado o revocado deja de funcionar al instante. Sin ningún token válido, `/mcp` responde 401.
+
+**Instalar en Claude Code:**
+
+```bash
+claude mcp add --transport http crm-amz https://TU-WORKER.workers.dev/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+Otros clientes: URL `/mcp` y cabecera `Authorization: Bearer <token>`.
+
+**Herramientas (32):** resumen y opciones, leer/crear/editar en tipos de contacto, canales, etapas, agencias, leads, mensajes y
+seguimientos, filtros especiales (te toca responder, leads sin movimiento) y borrado (`crm_delete_*`: lead, mensaje, seguimiento,
+agencia, etapa, tipo de contacto y canal). Las ediciones son parciales. El borrado respeta las reglas de la tabla anterior.
+El MCP no puede crear ni revocar tokens: eso solo se hace desde la web.
 
 ## Puesta en marcha en local
 
@@ -105,6 +131,8 @@ npx wrangler secret put AUTH_USER       # opcional; por defecto «admin»
 npm run deploy                          # compila, aplica migraciones remotas y despliega
 ```
 
+El acceso al MCP no usa esa contraseña: se gestiona con tokens desde la web (ver «Servidor MCP»).
+
 Sin `AUTH_PASSWORD`, el Worker desplegado responde 503 y no enseña ningún dato. Si prefieres el inicio de sesión
 de Cloudflare, puedes poner delante Cloudflare Access.
 
@@ -134,3 +162,5 @@ Todas las rutas aceptan y devuelven JSON. Los errores tienen la forma `{ "error"
 | Mensajes | `GET/POST /api/leads/:id/messages`, `PUT/DELETE /api/messages/:id` |
 | Seguimientos | `GET/POST /api/leads/:id/follow-ups`, `GET /api/follow-ups` (pendientes), `PUT/DELETE /api/follow-ups/:id` |
 | Inicio | `GET /api/dashboard` |
+| Tokens MCP | `GET/POST /api/mcp-tokens`, `DELETE /api/mcp-tokens/:id` (el token en claro solo se devuelve al crearlo) |
+| Otros | `GET /api/leads/stale?days=`, `GET /api/messages/:id`, `GET /api/follow-ups/:id` |

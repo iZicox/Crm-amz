@@ -15,6 +15,13 @@
       "when": 1796664527033,
       "tag": "0001_seed_catalogs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796728364084,
+      "tag": "0002_mcp_tokens",
+      "breakpoints": true
     }
   ]
 }

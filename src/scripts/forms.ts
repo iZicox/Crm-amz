@@ -6,6 +6,7 @@
  *   campo. Si va bien, redirige (sustituyendo {id} por el id devuelto) o recarga la página.
  * - <button data-delete="/api/..." data-confirm="¿Seguro?" [data-redirect="/leads"]>
  *   borra con DELETE tras pedir confirmación.
+ * - <form data-on-success="show-token"> enseña el token devuelto en #token-result en lugar de redirigir.
  * - <select data-autosubmit> envía su formulario al cambiar.
  *
  * Conversión de valores: los checkbox se envían como booleanos, los campos con
@@ -87,6 +88,46 @@ function go(target: string | undefined, payload: unknown) {
   window.location.assign(target.replace('{id}', id));
 }
 
+/**
+ * Enseña el token recién creado. Vive solo en esta página: no se guarda en ningún sitio y
+ * desaparece al recargar o salir (el servidor ya no lo conoce).
+ */
+function showToken(form: HTMLFormElement, payload: { token: string; name: string }) {
+  const result = document.getElementById('token-result');
+  if (!result) return;
+  result.querySelector<HTMLElement>('[data-token]')!.textContent = payload.token;
+  result.querySelector<HTMLElement>('[data-token-name]')!.textContent = payload.name;
+  result.querySelectorAll<HTMLElement>('[data-token-inline]').forEach((el) => {
+    el.textContent = el.dataset.tokenInline!
+      .replace('{token}', payload.token)
+      .replace('{origin}', window.location.origin);
+  });
+  form.hidden = true;
+  document.getElementById('token-list')?.setAttribute('hidden', '');
+  result.hidden = false;
+  result.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+document.addEventListener('click', async (event) => {
+  const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-copy]');
+  if (!button) return;
+  const source = document.querySelector<HTMLElement>(button.dataset.copy!);
+  if (!source?.textContent) return;
+  const original = button.textContent;
+  try {
+    await navigator.clipboard.writeText(source.textContent);
+    button.textContent = '¡Copiado!';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(source);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    button.textContent = 'Selecciónalo y copia (Ctrl+C)';
+  }
+  setTimeout(() => (button.textContent = original), 2000);
+});
+
 document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.dataset.api) return;
@@ -108,6 +149,10 @@ document.addEventListener('submit', async (event) => {
       return;
     }
     const payload = response.status === 204 ? null : await response.json();
+    if (form.dataset.onSuccess === 'show-token') {
+      showToken(form, payload as { token: string; name: string });
+      return;
+    }
     go(form.dataset.redirect, payload);
   } catch {
     showErrors(form, 'No hay conexión con el servidor. Inténtalo de nuevo.');

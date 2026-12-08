@@ -4,6 +4,7 @@ import type { Db } from './db/client';
 import { HttpError, fromDbError } from './errors';
 import { catalogRoutes, companyRoutes, stageRoutes } from './routes/catalogs';
 import { followUpRoutes, leadRoutes, messageRoutes } from './routes/leads';
+import { mcpTokenRoutes } from './routes/mcp-tokens';
 import { dashboardRepository } from './repositories/dashboard';
 
 export type AppEnv = { Variables: { db: Db } };
@@ -22,6 +23,7 @@ export const api = new Hono<AppEnv>()
   .route('/leads', leadRoutes)
   .route('/messages', messageRoutes)
   .route('/follow-ups', followUpRoutes)
+  .route('/mcp-tokens', mcpTokenRoutes)
   .notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404))
   .onError((error, c) => {
     const known = error instanceof HttpError ? error : fromDbError(error);

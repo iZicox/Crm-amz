@@ -133,6 +133,23 @@ export const followUps = sqliteTable(
   (t) => [index('follow_ups_lead_idx').on(t.leadId), index('follow_ups_due_idx').on(t.dueDate)],
 );
 
+/**
+ * Tokens de acceso al servidor MCP. El token en claro se muestra una sola vez al crearlo y
+ * NO se guarda: solo se conserva su huella SHA-256 (suficiente para comprobarlo) y un prefijo
+ * corto para reconocerlo en la lista. Con 256 bits aleatorios, la huella no permite recuperarlo.
+ */
+export const mcpTokens = sqliteTable('mcp_tokens', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenPrefix: text('token_prefix').notNull(),
+  /** NULL = sin expiración. */
+  expiresAt: text('expires_at'),
+  lastUsedAt: text('last_used_at'),
+  createdAt: timestamps.createdAt,
+});
+
+export type McpToken = typeof mcpTokens.$inferSelect;
 export type ContactType = typeof contactTypes.$inferSelect;
 export type Channel = typeof channels.$inferSelect;
 export type Stage = typeof stages.$inferSelect;

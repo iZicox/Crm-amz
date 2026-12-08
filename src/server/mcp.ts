@@ -5,7 +5,8 @@
  * Cada herramienta llama a la API REST de Hono (`api.request`, dentro del mismo Worker),
  * así que reutiliza su validación, sus reglas de integridad y sus mensajes de error.
  *
- * Solo hay herramientas de lectura, creación y edición. No hay borrado a propósito.
+ * Hay herramientas de lectura, creación, edición y borrado. El MCP no puede gestionar sus propios
+ * tokens: eso solo se hace desde la web.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -17,7 +18,7 @@ type Json = Record<string, unknown>;
 type ApiResult = { ok: true; data: unknown } | { ok: false; status: number; message: string };
 
 /** Llama a la API del CRM como lo haría un cliente HTTP, sin salir del Worker. */
-async function callApi(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, body?: Json): Promise<ApiResult> {
+async function callApi(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: Json): Promise<ApiResult> {
   const response = await api.request(path, {
     method,
     headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -35,6 +36,12 @@ function toResult(result: ApiResult): CallToolResult {
     return { isError: true, content: [{ type: 'text', text: `Error ${result.status}: ${result.message}` }] };
   }
   return { content: [{ type: 'text', text: JSON.stringify(result.data) }] };
+}
+
+/** Borrado por la API; si una regla de integridad lo impide, devuelve su mensaje. */
+async function removeResource(path: string, id: number, done: string): Promise<CallToolResult> {
+  const result = await callApi('DELETE', `${path}/${id}`);
+  return result.ok ? toResult({ ok: true, data: { deleted: true, id, message: done } }) : toResult(result);
 }
 
 function query(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -77,6 +84,7 @@ const catalogKind = z
 const read = { readOnlyHint: true, openWorldHint: false } as const;
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const edit = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+const destroy = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
 
 const leadFields = {
   fullName: text(120).describe('Nombre completo.'),
@@ -98,7 +106,8 @@ export function createCrmMcpServer(): McpServer {
       instructions:
         'CRM personal de un gestor de cuentas de Amazon que contacta agencias y gestores autónomos (LinkedIn y comunidad de un curso). ' +
         'Llama primero a crm_list_options para conocer los ids de tipos, canales, etapas y agencias. ' +
-        'Las ediciones son parciales: solo se cambian los campos enviados; null vacía un campo opcional. No hay herramientas de borrado.',
+        'Las ediciones son parciales: solo se cambian los campos enviados; null vacía un campo opcional. ' +
+        'Las herramientas crm_delete_* borran de forma permanente y no se pueden deshacer: úsalas solo si el usuario lo pide de forma explícita.',
     },
   );
 
@@ -511,6 +520,63 @@ export function createCrmMcpServer(): McpServer {
         description: c.description,
         completed: Boolean(c.completedAt),
       })),
+  );
+
+  // ───────── Borrado (permanente) ─────────
+  server.registerTool(
+    'crm_delete_lead',
+    {
+      title: 'Borrar lead',
+      description: 'Borra el lead y, en cascada, TODOS sus mensajes y seguimientos. No se puede deshacer.',
+      inputSchema: { id },
+      annotations: destroy,
+    },
+    async ({ id }) => removeResource('/leads', id, 'Lead borrado.'),
+  );
+
+  server.registerTool(
+    'crm_delete_message',
+    { title: 'Borrar mensaje', description: 'Borra un mensaje. No se puede deshacer.', inputSchema: { id }, annotations: destroy },
+    async ({ id }) => removeResource('/messages', id, 'Mensaje borrado.'),
+  );
+
+  server.registerTool(
+    'crm_delete_follow_up',
+    { title: 'Borrar seguimiento', description: 'Borra un seguimiento. No se puede deshacer.', inputSchema: { id }, annotations: destroy },
+    async ({ id }) => removeResource('/follow-ups', id, 'Seguimiento borrado.'),
+  );
+
+  server.registerTool(
+    'crm_delete_company',
+    {
+      title: 'Borrar agencia',
+      description: 'Borra la agencia. Sus contactos NO se borran: se quedan sin agencia. No se puede deshacer.',
+      inputSchema: { id },
+      annotations: destroy,
+    },
+    async ({ id }) => removeResource('/companies', id, 'Agencia borrada.'),
+  );
+
+  server.registerTool(
+    'crm_delete_stage',
+    {
+      title: 'Borrar etapa',
+      description: 'Borra una etapa del embudo. Falla si algún lead está en ella: muévelo antes con crm_move_lead_stage.',
+      inputSchema: { id },
+      annotations: destroy,
+    },
+    async ({ id }) => removeResource('/stages', id, 'Etapa borrada.'),
+  );
+
+  server.registerTool(
+    'crm_delete_catalog_item',
+    {
+      title: 'Borrar tipo de contacto o canal',
+      description: 'Falla si algún lead (o, en canales, algún mensaje) lo usa: cámbialos antes.',
+      inputSchema: { catalog: catalogKind, id },
+      annotations: destroy,
+    },
+    async ({ catalog, id }) => removeResource(`/${catalog}`, id, catalog === 'channels' ? 'Canal borrado.' : 'Tipo de contacto borrado.'),
   );
 
   return server;

@@ -11,7 +11,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply crm-amz --local",
     "db:migrate:remote": "wrangler d1 migrations apply crm-amz --remote",
-    "deploy": "astro build && wrangler d1 migrations apply crm-amz --remote && wrangler deploy"
+    "deploy": "astro build && wrangler d1 migrations apply crm-amz --remote && wrangler deploy",
+    "db:seed:local": "wrangler d1 execute crm-amz --local --file=db/seed-demo.sql",
+    "db:seed:remote": "wrangler d1 execute crm-amz --remote --file=db/seed-demo.sql",
+    "db:clean-demo:local": "wrangler d1 execute crm-amz --local --file=db/clean-demo.sql",
+    "db:clean-demo:remote": "wrangler d1 execute crm-amz --remote --file=db/clean-demo.sql"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",

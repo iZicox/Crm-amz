@@ -2,12 +2,16 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { notFound } from '../errors';
 import { followUpRepository, leadRepository, messageRepository } from '../repositories/leads';
-import { followUpInput, leadFilters, leadInput, leadStageInput, messageInput } from '../../lib/validation';
+import { followUpInput, leadFilters, staleQuery, leadInput, leadStageInput, messageInput } from '../../lib/validation';
 import { idParam, validate } from './validate';
 
 export const leadRoutes = new Hono<AppEnv>()
   .get('/', validate('query', leadFilters), async (c) => {
     return c.json(await leadRepository(c.var.db).list(c.req.valid('query')));
+  })
+  // Leads abiertos sin mensajes ni seguimiento programado desde hace `days` días.
+  .get('/stale', validate('query', staleQuery), async (c) => {
+    return c.json(await leadRepository(c.var.db).stale(c.req.valid('query').days));
   })
   .get('/:id', idParam, async (c) => {
     const { id } = c.req.valid('param');
@@ -58,6 +62,11 @@ export const leadRoutes = new Hono<AppEnv>()
 
 export const messageRoutes = new Hono<AppEnv>()
   .get('/', async (c) => c.json(await messageRepository(c.var.db).recent(100)))
+  .get('/:id', idParam, async (c) => {
+    const row = await messageRepository(c.var.db).get(c.req.valid('param').id);
+    if (!row) throw notFound('Mensaje');
+    return c.json(row);
+  })
   .put('/:id', idParam, validate('json', messageInput), async (c) => {
     const row = await messageRepository(c.var.db).update(c.req.valid('param').id, c.req.valid('json'));
     if (!row) throw notFound('Mensaje');
@@ -71,6 +80,11 @@ export const messageRoutes = new Hono<AppEnv>()
 
 export const followUpRoutes = new Hono<AppEnv>()
   .get('/', async (c) => c.json(await followUpRepository(c.var.db).listPending()))
+  .get('/:id', idParam, async (c) => {
+    const row = await followUpRepository(c.var.db).get(c.req.valid('param').id);
+    if (!row) throw notFound('Seguimiento');
+    return c.json(row);
+  })
   .put('/:id', idParam, validate('json', followUpInput), async (c) => {
     const row = await followUpRepository(c.var.db).update(c.req.valid('param').id, c.req.valid('json'));
     if (!row) throw notFound('Seguimiento');

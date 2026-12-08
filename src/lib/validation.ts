@@ -82,6 +82,8 @@ export const leadFilters = z.object({
   companyId: optionalId,
 });
 
+export const staleQuery = z.object({ days: z.coerce.number().int().min(1).max(365).default(7) });
+
 export type CatalogInput = z.infer<typeof catalogInput>;
 export type StageInput = z.infer<typeof stageInput>;
 export type CompanyInput = z.infer<typeof companyInput>;

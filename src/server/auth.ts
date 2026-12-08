@@ -1,8 +1,10 @@
 import { env } from 'cloudflare:workers';
 import type { MiddlewareHandler } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
+import { bearerAuth } from 'hono/bearer-auth';
+import { timingSafeEqual } from 'hono/utils/buffer';
 
-type AuthEnv = { AUTH_USER?: string; AUTH_PASSWORD?: string };
+type AuthEnv = { AUTH_USER?: string; AUTH_PASSWORD?: string; MCP_TOKEN?: string };
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -15,6 +17,8 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  */
 export function requireAuth(): MiddlewareHandler {
   return async (c, next) => {
+    // /mcp tiene su propia autenticación (requireMcpToken).
+    if (new URL(c.req.url).pathname === '/mcp') return next();
     const { AUTH_USER, AUTH_PASSWORD } = env as Env & AuthEnv;
     if (!AUTH_PASSWORD) {
       if (LOCAL_HOSTS.has(new URL(c.req.url).hostname)) return next();
@@ -24,5 +28,23 @@ export function requireAuth(): MiddlewareHandler {
       );
     }
     return basicAuth({ username: AUTH_USER || 'admin', password: AUTH_PASSWORD, realm: 'CRM' })(c, next);
+  };
+}
+
+/**
+ * Protege el endpoint /mcp con un token «Bearer» propio (secreto MCP_TOKEN), distinto de la
+ * contraseña de la web para poder revocarlo sin cambiarla. Sin MCP_TOKEN solo abre desde localhost.
+ */
+export function requireMcpToken(): MiddlewareHandler {
+  return async (c, next) => {
+    const { MCP_TOKEN } = env as Env & AuthEnv;
+    if (!MCP_TOKEN) {
+      if (LOCAL_HOSTS.has(new URL(c.req.url).hostname)) return next();
+      return c.json({ error: 'El endpoint MCP está desactivado: define el secreto MCP_TOKEN.' }, 503);
+    }
+    return bearerAuth({
+      verifyToken: async (token) => timingSafeEqual(token, MCP_TOKEN),
+      realm: 'CRM MCP',
+    })(c, next);
   };
 }

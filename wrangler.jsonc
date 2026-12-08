@@ -14,8 +14,7 @@
     {
       "binding": "DB",
       "database_name": "crm-amz",
-      // Sustituye este valor por el id que te da `npx wrangler d1 create crm-amz`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "305614e6-f811-4217-8272-2eaf4e88c52c",
       "migrations_dir": "drizzle"
     }
   ]

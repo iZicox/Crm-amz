@@ -1,27 +1,68 @@
 ---
 import type { Channel } from '../server/db/schema';
+import type { TemplateLead } from '../lib/templates';
 import { nowLocal } from '../lib/format';
 
 interface Props {
   leadId: number;
   channels: Channel[];
   defaultChannelId?: number;
-  message?: { id: number; channelId: number; direction: 'sent' | 'received'; sentAt: string; content: string };
+  /** Plantillas disponibles (solo para mensajes nuevos) y datos del lead para rellenarlas. */
+  templates?: { id: number; name: string; content: string; channelId: number | null }[];
+  lead?: TemplateLead;
+  message?: {
+    id: number;
+    channelId: number;
+    direction: 'sent' | 'received';
+    sentAt: string;
+    content: string;
+    templateId: number | null;
+    templateName: string | null;
+  };
 }
 
-const { leadId, channels, defaultChannelId, message } = Astro.props;
+const { leadId, channels, defaultChannelId, message, templates = [], lead } = Astro.props;
 const isEdit = Boolean(message);
 const direction = message?.direction ?? 'sent';
 const channelId = message?.channelId ?? defaultChannelId;
+const showPicker = !isEdit && lead;
 ---
 
 <form
   class="stack"
   data-api={isEdit ? `/api/messages/${message!.id}` : `/api/leads/${leadId}/messages`}
   data-method={isEdit ? 'PUT' : 'POST'}
+  data-lead={showPicker ? JSON.stringify(lead) : undefined}
   novalidate
 >
   <p class="form-error" role="alert"></p>
+  {
+    showPicker && (
+      <div class="field template-picker">
+        <label for={`template-${leadId}`}>Usar una plantilla</label>
+        {templates.length > 0 ? (
+          <select id={`template-${leadId}`} data-template-picker>
+            <option value="">— Sin plantilla —</option>
+            {templates.map((t) => (
+              <option value={t.id}>{t.name}</option>
+            ))}
+          </select>
+        ) : (
+          <small>
+            Aún no tienes plantillas. <a href="/configuracion/plantillas">Crea la primera</a>.
+          </small>
+        )}
+        <small class="template-notice" data-template-notice role="status"></small>
+        <script type="application/json" data-templates set:html={JSON.stringify(templates).replace(/</g, '\\u003c')} />
+      </div>
+    )
+  }
+  {
+    isEdit && message!.templateName && (
+      <p class="small muted" style="margin:0">Basado en la plantilla «{message!.templateName}».</p>
+    )
+  }
+  <input type="hidden" name="templateId" data-type="number" value={message?.templateId ?? ''} />
   <div class="form-grid">
     <div class="field">
       <span>Dirección *</span>
@@ -42,7 +83,7 @@ const channelId = message?.channelId ?? defaultChannelId;
     </label>
     <label class="field full">
       <span>Mensaje *</span>
-      <textarea name="content" required maxlength="8000" placeholder="Pega aquí el texto o un resumen del mensaje">{message?.content}</textarea>
+      <textarea name="content" required maxlength="8000" data-counter placeholder="Pega aquí el texto o un resumen del mensaje">{message?.content}</textarea>
     </label>
   </div>
   <div class="form-actions">

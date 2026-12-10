@@ -3,6 +3,7 @@
 --   wrangler d1 export crm-amz --remote --output copia.sql
 -- Primero las tablas hijas, para respetar las claves ajenas.
 DELETE FROM messages;
+DELETE FROM message_templates;
 DELETE FROM follow_ups;
 DELETE FROM leads;
 DELETE FROM companies;

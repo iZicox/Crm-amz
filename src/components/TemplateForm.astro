@@ -1,0 +1,61 @@
+---
+import type { Channel } from '../server/db/schema';
+import { PLACEHOLDERS } from '../lib/templates';
+
+interface Props {
+  channels: Channel[];
+  template?: { id: number; name: string; content: string; channelId: number | null };
+}
+
+const { channels, template } = Astro.props;
+const isEdit = Boolean(template);
+---
+
+<form
+  class="stack"
+  data-api={isEdit ? `/api/message-templates/${template!.id}` : '/api/message-templates'}
+  data-method={isEdit ? 'PUT' : 'POST'}
+  novalidate
+>
+  <p class="form-error" role="alert"></p>
+  <div class="form-grid">
+    <label class="field">
+      <span>Nombre *</span>
+      <input name="name" value={template?.name} required maxlength="80" placeholder="Invitación LinkedIn a agencias" />
+    </label>
+    <label class="field">
+      <span>Canal</span>
+      <select name="channelId" data-type="number">
+        <option value="">Cualquiera</option>
+        {channels.map((c) => <option value={c.id} selected={c.id === template?.channelId}>{c.name}</option>)}
+      </select>
+      <small>Al usarla, el mensaje se pone en este canal.</small>
+    </label>
+    <div class="field full">
+      <label for={`content-${template?.id ?? 'new'}`}>Texto *</label>
+      <div class="chips" aria-label="Insertar marcador">
+        {
+          PLACEHOLDERS.map((p) => (
+            <button type="button" class="chip" data-insert={`{${p.key}}`} title={p.label}>
+              {`{${p.key}}`}
+            </button>
+          ))
+        }
+      </div>
+      <textarea
+        id={`content-${template?.id ?? 'new'}`}
+        name="content"
+        required
+        maxlength="8000"
+        rows="6"
+        data-counter
+        data-placeholder-check
+        placeholder="Hola {nombre_pila}, vi que en {agencia}..."
+      >{template?.content}</textarea>
+      <small class="field-error" data-placeholder-warning></small>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary btn-sm" type="submit">{isEdit ? 'Guardar plantilla' : 'Crear plantilla'}</button>
+  </div>
+</form>

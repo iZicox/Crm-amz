@@ -66,6 +66,25 @@ export const messageInput = z.object({
   direction: z.enum(['sent', 'received'], { error: 'Indica si lo enviaste o lo recibiste.' }),
   sentAt: dateTime,
   content: requiredText(8000),
+  templateId: optionalId,
+});
+
+export const templateInput = z.object({
+  name: requiredText(80),
+  content: requiredText(8000),
+  channelId: optionalId,
+});
+
+export const renderTemplateInput = z.object({ leadId: id });
+
+export const EXPORT_ENTITIES = ['leads', 'messages', 'follow-ups', 'companies', 'templates'] as const;
+export type ExportEntity = (typeof EXPORT_ENTITIES)[number];
+
+/** Importación de leads: el CSV va como texto (el navegador ya lo ha decodificado). */
+export const importLeadsInput = z.object({
+  csv: z.string().min(1, 'El archivo está vacío.').max(1_000_000, 'El archivo supera 1 MB: divídelo en varios.'),
+  dryRun: z.boolean().default(true),
+  createMissingCatalogs: z.boolean().default(false),
 });
 
 export const followUpInput = z.object({
@@ -104,5 +123,7 @@ export type StageInput = z.infer<typeof stageInput>;
 export type CompanyInput = z.infer<typeof companyInput>;
 export type LeadInput = z.infer<typeof leadInput>;
 export type MessageInput = z.infer<typeof messageInput>;
+export type TemplateInput = z.infer<typeof templateInput>;
+export type ImportLeadsInput = z.infer<typeof importLeadsInput>;
 export type FollowUpInput = z.infer<typeof followUpInput>;
 export type LeadFilters = z.infer<typeof leadFilters>;

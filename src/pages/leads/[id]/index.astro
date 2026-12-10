@@ -6,6 +6,7 @@ import ToggleFollowUp from '../../../components/ToggleFollowUp.astro';
 import { db } from '../../../server/context';
 import { followUpRepository, leadRepository, messageRepository } from '../../../server/repositories/leads';
 import { loadOptions } from '../../../server/options';
+import { templateRepository } from '../../../server/repositories/templates';
 import { directionLabel, formatDate, formatDateTime, relativeDay, today } from '../../../lib/format';
 
 const id = Number(Astro.params.id);
@@ -13,11 +14,14 @@ const database = db();
 const lead = Number.isInteger(id) && id > 0 ? await leadRepository(database).get(id) : null;
 if (!lead) return Astro.rewrite('/404');
 
-const [messages, followUps, options] = await Promise.all([
+const [messages, followUps, options, templateRows] = await Promise.all([
   messageRepository(database).listForLead(id),
   followUpRepository(database).listForLead(id),
   loadOptions(database),
+  templateRepository(database).list(),
 ]);
+const templates = templateRows.map(({ id, name, content, channelId }) => ({ id, name, content, channelId }));
+const templateLead = { fullName: lead.fullName, headline: lead.headline, location: lead.location, companyName: lead.companyName };
 const todayIso = today();
 const lastMessage = messages[0];
 ---
@@ -78,7 +82,13 @@ const lastMessage = messages[0];
       <h2>Mensajes ({messages.length})</h2>
       <details class="inline-edit" open={messages.length === 0}>
         <summary class="btn btn-sm">+ Registrar mensaje</summary>
-        <MessageForm leadId={lead.id} channels={options.channels} defaultChannelId={lastMessage?.channelId ?? lead.channelId} />
+        <MessageForm
+          leadId={lead.id}
+          channels={options.channels}
+          defaultChannelId={lastMessage?.channelId ?? lead.channelId}
+          templates={templates}
+          lead={templateLead}
+        />
       </details>
       <hr style="border:0;border-top:1px solid var(--border);margin:1rem 0" />
       {
@@ -92,6 +102,7 @@ const lastMessage = messages[0];
                   <span>
                     <span class={`badge ${m.direction === 'received' ? 'badge-ok' : 'badge-accent'}`}>{directionLabel[m.direction]}</span>
                     <span class="small muted"> · {m.channelName}</span>
+                    {m.templateName && <span class="small muted"> · plantilla «{m.templateName}»</span>}
                   </span>
                   <span class="small muted">{formatDateTime(m.sentAt)}</span>
                 </header>

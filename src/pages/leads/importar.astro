@@ -1,0 +1,118 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../server/context';
+import { catalogRepository } from '../../server/repositories/catalogs';
+import { stageRepository } from '../../server/repositories/stages';
+import { LEAD_COLUMNS, MAX_IMPORT_ROWS } from '../../server/services/import-leads';
+
+const database = db();
+const [contactTypes, channels, stages] = await Promise.all([
+  catalogRepository(database, 'contact-types').list(),
+  catalogRepository(database, 'channels').list(),
+  stageRepository(database).list(),
+]);
+const valuesFor: Record<string, string[]> = {
+  tipo_contacto: contactTypes.map((t) => t.name),
+  canal: channels.map((c) => c.name),
+  etapa: stages.map((s) => s.name),
+};
+---
+
+<Layout title="Importar leads">
+  <div class="page-header">
+    <div>
+      <a class="small" href="/leads">← Leads</a>
+      <h1>Importar leads desde CSV</h1>
+      <p>Primero se revisa el archivo y ves qué filas entran; nada se guarda hasta que confirmes.</p>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>1. Descarga la plantilla y rellénala</h2>
+    <p class="small muted">
+      Ábrela con Excel o Google Sheets, borra la fila de ejemplo y añade una fila por persona (máximo {MAX_IMPORT_ROWS} por archivo).
+      Guarda como CSV. Sirve el separador «;» o «,», y también un CSV exportado desde este CRM.
+    </p>
+    <div class="form-actions" style="margin-bottom:1rem">
+      <a class="btn btn-primary" href="/api/import/leads/template" download>Descargar plantilla CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table class="table-cards">
+        <thead><tr><th>Columna</th><th>Contenido</th><th>Valores válidos</th></tr></thead>
+        <tbody>
+          {
+            LEAD_COLUMNS.map((c) => (
+              <tr>
+                <td class="cell-main">
+                  <code>{c.key}</code> {c.required ? <span class="badge badge-warn">obligatoria</span> : <span class="badge">opcional</span>}
+                </td>
+                <td data-label="Contenido" class="small">{c.label}</td>
+                <td data-label="Válidos" class="small">
+                  {valuesFor[c.key] ? (valuesFor[c.key].length ? valuesFor[c.key].join(' · ') : <span class="muted">Ninguno creado todavía</span>) : '—'}
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-top:0.75rem">
+      Las agencias que no existan se crean solas. Las filas con una URL de perfil que ya está en el CRM se omiten para no duplicar
+      personas. Las filas cuyo nombre empieza por «EJEMPLO» también se omiten.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>2. Sube el archivo</h2>
+    <form id="import-form" class="stack" novalidate>
+      <p class="form-error" role="alert"></p>
+      <label class="field">
+        <span>Archivo CSV *</span>
+        <input type="file" name="file" accept=".csv,text/csv" required />
+      </label>
+      <label class="check">
+        <input type="checkbox" name="createMissingCatalogs" />
+        Crear los tipos de contacto, canales y etapas que no existan
+      </label>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Revisar archivo</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="import-report" hidden>
+    <h2>3. Revisa y confirma</h2>
+    <div class="grid grid-stats" data-summary></div>
+    <div data-to-create></div>
+    <div class="form-actions" style="margin:1rem 0">
+      <button class="btn btn-primary" type="button" data-confirm-import hidden></button>
+      <button class="btn" type="button" data-reset-import>Elegir otro archivo</button>
+    </div>
+    <p class="form-error" role="alert" data-import-error></p>
+    <div class="table-wrap">
+      <table class="table-cards">
+        <thead><tr><th>Fila</th><th>Nombre</th><th>Estado</th><th>Detalle</th></tr></thead>
+        <tbody data-rows></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="import-done" hidden>
+    <h2>Importación completada</h2>
+    <p data-done-text></p>
+    <div class="form-actions">
+      <a class="btn btn-primary" href="/leads">Ver leads</a>
+      <a class="btn" href="/leads/importar">Importar otro archivo</a>
+    </div>
+  </section>
+
+  <script>
+    import { readCsvFile, runImport } from '../../scripts/import';
+    runImport({
+      form: document.getElementById('import-form') as HTMLFormElement,
+      report: document.getElementById('import-report') as HTMLElement,
+      done: document.getElementById('import-done') as HTMLElement,
+      readFile: readCsvFile,
+    });
+  </script>
+</Layout>

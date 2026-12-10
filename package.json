@@ -19,7 +19,9 @@
     "db:reset:local": "wrangler d1 execute crm-amz --local --file=db/reset.sql",
     "db:reset:remote": "wrangler d1 execute crm-amz --remote --file=db/reset.sql",
     "db:seed-catalogs:local": "wrangler d1 execute crm-amz --local --file=db/seed-catalogs.sql",
-    "db:seed-catalogs:remote": "wrangler d1 execute crm-amz --remote --file=db/seed-catalogs.sql"
+    "db:seed-catalogs:remote": "wrangler d1 execute crm-amz --remote --file=db/seed-catalogs.sql",
+    "db:seed-templates:local": "wrangler d1 execute crm-amz --local --file=db/seed-templates.sql",
+    "db:seed-templates:remote": "wrangler d1 execute crm-amz --remote --file=db/seed-templates.sql"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",

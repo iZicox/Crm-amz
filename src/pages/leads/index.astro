@@ -20,7 +20,13 @@ const todayIso = today();
       <h1>Leads</h1>
       <p>Agencias, gestores autónomos y compañeros del curso con los que te gustaría colaborar.</p>
     </div>
-    <a class="btn btn-primary" href="/leads/nuevo">+ Nuevo lead</a>
+    <div class="form-actions header-actions">
+      <a class="btn" href="/leads/importar">Importar CSV</a>
+      <a class="btn" href={`/api/export/leads${Astro.url.search}`} download title={hasFilters ? 'Exporta solo los leads filtrados' : 'Exporta todos los leads'}>
+        Exportar CSV{hasFilters ? ' (filtrados)' : ''}
+      </a>
+      <a class="btn btn-primary" href="/leads/nuevo">+ Nuevo lead</a>
+    </div>
   </div>
 
   <form class="card filters" method="get">

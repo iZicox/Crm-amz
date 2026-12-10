@@ -1,0 +1,78 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import TemplateForm from '../../components/TemplateForm.astro';
+import { db } from '../../server/context';
+import { templateRepository } from '../../server/repositories/templates';
+import { catalogRepository } from '../../server/repositories/catalogs';
+import { PLACEHOLDERS } from '../../lib/templates';
+
+const database = db();
+const [templates, channels] = await Promise.all([
+  templateRepository(database).list(),
+  catalogRepository(database, 'channels').list(),
+]);
+const rate = (replied: number, contacted: number) => (contacted ? `${Math.round((replied / contacted) * 100)} %` : '—');
+---
+
+<Layout title="Plantillas de mensajes">
+  <div class="page-header">
+    <div>
+      <a class="small" href="/configuracion">← Configuración</a>
+      <h1>Plantillas de mensajes</h1>
+      <p>Textos reutilizables. Al registrar un mensaje en la ficha de un lead, elige una y se rellena con sus datos.</p>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>Marcadores</h2>
+    <p class="small muted">Escríbelos entre llaves; se sustituyen por los datos del lead. Si un lead no tiene ese dato, el marcador se queda visible para que lo completes a mano.</p>
+    <ul class="placeholder-list">
+      {PLACEHOLDERS.map((p) => <li><code>{`{${p.key}}`}</code> {p.label}</li>)}
+    </ul>
+  </section>
+
+  <section class="card">
+    <details class="inline-edit" open={templates.length === 0}>
+      <summary class="btn btn-primary">+ Nueva plantilla</summary>
+      <TemplateForm channels={channels} />
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Tus plantillas ({templates.length})</h2>
+    {
+      templates.length === 0 ? (
+        <p class="empty">Aún no tienes plantillas.</p>
+      ) : (
+        <ul class="list">
+          {templates.map((t) => (
+            <li>
+              <div class="row">
+                <div>
+                  <strong>{t.name}</strong> {t.channelName && <span class="badge">{t.channelName}</span>}
+                  <div class="small muted">
+                    Usada {t.uses} {t.uses === 1 ? 'vez' : 'veces'} · {t.leadsReplied} de {t.leadsContacted} leads respondieron después (
+                    {rate(t.leadsReplied, t.leadsContacted)})
+                  </div>
+                </div>
+                <button
+                  class="btn btn-sm btn-danger"
+                  type="button"
+                  data-delete={`/api/message-templates/${t.id}`}
+                  data-confirm={`¿Borrar la plantilla «${t.name}»? Los mensajes que la usaron se conservan.`}
+                >
+                  Borrar
+                </button>
+              </div>
+              <p class="pre small" style="margin:0.5rem 0">{t.content}</p>
+              <details class="inline-edit">
+                <summary>Editar</summary>
+                <TemplateForm channels={channels} template={t} />
+              </details>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+</Layout>

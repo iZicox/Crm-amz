@@ -13,6 +13,8 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { api } from './app';
 import { nowLocal } from '../lib/format';
+import { PLACEHOLDERS } from '../lib/templates';
+import { EXPORT_ENTITIES } from '../lib/validation';
 
 type Json = Record<string, unknown>;
 type ApiResult = { ok: true; data: unknown } | { ok: false; status: number; message: string };
@@ -29,6 +31,14 @@ async function callApi(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path
   const error = payload as { error?: string; fields?: Record<string, string> } | null;
   const fields = error?.fields ? ` Campos: ${JSON.stringify(error.fields)}` : '';
   return { ok: false, status: response.status, message: `${error?.error ?? 'Error desconocido.'}${fields}` };
+}
+
+/** Igual que callApi, pero para respuestas de texto (CSV). */
+async function callApiText(path: string): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
+  const response = await api.request(path, { headers: { accept: 'text/csv, application/json' } });
+  if (response.ok) return { ok: true, text: await response.text() };
+  const error = (await response.json().catch(() => null)) as { error?: string } | null;
+  return { ok: false, status: response.status, message: error?.error ?? 'Error desconocido.' };
 }
 
 function toResult(result: ApiResult): CallToolResult {
@@ -107,6 +117,8 @@ export function createCrmMcpServer(): McpServer {
         'CRM personal de un gestor de cuentas de Amazon que contacta agencias y gestores autónomos (LinkedIn y comunidad de un curso). ' +
         'Llama primero a crm_list_options para conocer los ids de tipos, canales, etapas y agencias. ' +
         'Las ediciones son parciales: solo se cambian los campos enviados; null vacía un campo opcional. ' +
+        'Para escribir a un lead con una plantilla: crm_render_message_template y, cuando el usuario lo envíe, crm_create_message con su templateId. ' +
+        'crm_import_leads_csv revisa por defecto (dryRun) y no guarda nada hasta que se llama con dryRun=false. ' +
         'Las herramientas crm_delete_* borran de forma permanente y no se pueden deshacer: úsalas solo si el usuario lo pide de forma explícita.',
     },
   );
@@ -435,12 +447,19 @@ export function createCrmMcpServer(): McpServer {
         content: text(8000),
         channelId: id.describe('Id del canal por el que se habló.'),
         sentAt: dateTime.optional().describe('Si se omite, se usa la fecha y hora actuales (Europa/Madrid).'),
+        templateId: id.optional().describe('Id de la plantilla en la que se basa el mensaje, para medir cuántas respuestas consigue.'),
       },
       annotations: write,
     },
-    async ({ leadId, direction, content, channelId, sentAt }) =>
+    async ({ leadId, direction, content, channelId, sentAt, templateId }) =>
       toResult(
-        await callApi('POST', `/leads/${leadId}/messages`, { direction, content, channelId, sentAt: sentAt ?? nowLocal() }),
+        await callApi('POST', `/leads/${leadId}/messages`, {
+          direction,
+          content,
+          channelId,
+          sentAt: sentAt ?? nowLocal(),
+          templateId: templateId ?? null,
+        }),
       ),
   );
 
@@ -455,6 +474,7 @@ export function createCrmMcpServer(): McpServer {
         content: text(8000).optional(),
         channelId: id.optional(),
         sentAt: dateTime.optional(),
+        templateId: id.nullable().optional().describe('Plantilla en la que se basa. null para desvincularla.'),
       },
       annotations: edit,
     },
@@ -464,7 +484,134 @@ export function createCrmMcpServer(): McpServer {
         content: c.content,
         channelId: c.channelId,
         sentAt: c.sentAt,
+        templateId: c.templateId,
       })),
+  );
+
+  // ───────── Plantillas de mensajes ─────────
+  const placeholderHelp = PLACEHOLDERS.map((p) => `{${p.key}} = ${p.label.toLowerCase()}`).join(', ');
+
+  server.registerTool(
+    'crm_list_message_templates',
+    {
+      title: 'Listar plantillas de mensajes',
+      description:
+        'Plantillas con su canal y sus resultados: uses (mensajes enviados con ella), leadsContacted y leadsReplied ' +
+        '(leads que respondieron después de recibirla).',
+      annotations: read,
+    },
+    async () => toResult(await callApi('GET', '/message-templates')),
+  );
+
+  server.registerTool(
+    'crm_get_message_template',
+    {
+      title: 'Ver plantilla',
+      inputSchema: { id },
+      annotations: read,
+    },
+    async ({ id }) => toResult(await callApi('GET', `/message-templates/${id}`)),
+  );
+
+  server.registerTool(
+    'crm_create_message_template',
+    {
+      title: 'Crear plantilla de mensaje',
+      description: `Marcadores disponibles: ${placeholderHelp}. La respuesta avisa en unknownPlaceholders de los que no existen.`,
+      inputSchema: {
+        name: text(80).describe('Nombre único de la plantilla.'),
+        content: text(8000),
+        channelId: id.nullable().optional().describe('Canal para el que está pensada (opcional).'),
+      },
+      annotations: write,
+    },
+    async ({ name, content, channelId }) =>
+      toResult(await callApi('POST', '/message-templates', { name, content, channelId: channelId ?? null })),
+  );
+
+  server.registerTool(
+    'crm_update_message_template',
+    {
+      title: 'Editar plantilla de mensaje',
+      description: 'Solo se modifican los campos enviados. Los mensajes ya registrados no cambian.',
+      inputSchema: {
+        id,
+        name: text(80).optional(),
+        content: text(8000).optional(),
+        channelId: id.nullable().optional(),
+      },
+      annotations: edit,
+    },
+    async ({ id, ...changes }) =>
+      patchResource('/message-templates', id, changes, (c) => ({ name: c.name, content: c.content, channelId: c.channelId })),
+  );
+
+  server.registerTool(
+    'crm_render_message_template',
+    {
+      title: 'Preparar mensaje con plantilla',
+      description:
+        'Rellena la plantilla con los datos de un lead y devuelve el texto listo para copiar. No registra nada: ' +
+        'missingPlaceholders lista los marcadores sin dato en el lead, que quedan visibles para completarlos a mano.',
+      inputSchema: { id: id.describe('Id de la plantilla.'), leadId: id },
+      annotations: read,
+    },
+    async ({ id, leadId }) => toResult(await callApi('POST', `/message-templates/${id}/render`, { leadId })),
+  );
+
+  // ───────── Importar y exportar (CSV) ─────────
+  server.registerTool(
+    'crm_export_csv',
+    {
+      title: 'Exportar a CSV',
+      description:
+        'Devuelve el CSV (separador «;», UTF-8) de leads, mensajes, seguimientos, agencias o plantillas. ' +
+        'Los leads aceptan los mismos filtros que crm_list_leads.',
+      inputSchema: {
+        entity: z.enum(EXPORT_ENTITIES).describe('leads | messages | follow-ups | companies | templates'),
+        q: z.string().optional(),
+        stageId: id.optional(),
+        contactTypeId: id.optional(),
+        channelId: id.optional(),
+        companyId: id.optional(),
+      },
+      annotations: read,
+    },
+    async ({ entity, ...filters }) => {
+      const result = await callApiText(`/export/${entity}${entity === 'leads' ? query(filters) : ''}`);
+      if (!result.ok) return toResult(result);
+      return { content: [{ type: 'text', text: result.text.replace(/^\uFEFF/, '') }] };
+    },
+  );
+
+  server.registerTool(
+    'crm_get_import_format',
+    {
+      title: 'Formato para importar leads',
+      description: 'Columnas del CSV de importación (y cuáles son obligatorias), máximo de filas y nombres válidos de tipos, canales y etapas.',
+      annotations: read,
+    },
+    async () => toResult(await callApi('GET', '/import/leads/format')),
+  );
+
+  server.registerTool(
+    'crm_import_leads_csv',
+    {
+      title: 'Importar leads desde CSV',
+      description:
+        'Importa leads desde un CSV con las columnas de crm_get_import_format (separador «;» o «,»). ' +
+        'Con dryRun=true (por defecto) solo devuelve el informe fila a fila sin guardar nada; enséñaselo al usuario ' +
+        'y repite con dryRun=false solo cuando lo confirme. Se omiten las filas con errores, las de ejemplo y las de URL ya existente. ' +
+        'Las agencias que no existan se crean; tipos, canales y etapas solo si createMissingCatalogs=true.',
+      inputSchema: {
+        csv: z.string().max(1_000_000).describe('Contenido completo del CSV, con la fila de cabecera.'),
+        dryRun: z.boolean().default(true),
+        createMissingCatalogs: z.boolean().default(false),
+      },
+      annotations: write,
+    },
+    async ({ csv, dryRun, createMissingCatalogs }) =>
+      toResult(await callApi('POST', '/import/leads', { csv, dryRun, createMissingCatalogs })),
   );
 
   // ───────── Seguimientos ─────────
@@ -577,6 +724,17 @@ export function createCrmMcpServer(): McpServer {
       annotations: destroy,
     },
     async ({ catalog, id }) => removeResource(`/${catalog}`, id, catalog === 'channels' ? 'Canal borrado.' : 'Tipo de contacto borrado.'),
+  );
+
+  server.registerTool(
+    'crm_delete_message_template',
+    {
+      title: 'Borrar plantilla de mensaje',
+      description: 'Los mensajes registrados con ella se conservan; solo pierden el vínculo con la plantilla (y sus estadísticas).',
+      inputSchema: { id },
+      annotations: destroy,
+    },
+    async ({ id }) => removeResource('/message-templates', id, 'Plantilla borrada.'),
   );
 
   return server;

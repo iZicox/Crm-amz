@@ -34,6 +34,24 @@ con los mismos repositorios que la API (`src/server/repositories`). Los formular
 - **Agencias**: crear, editar y borrar, con sus contactos.
 - **Configuración**: crear, editar y borrar los **tipos de contacto**, los **canales** y las **etapas** del embudo
   (con su orden y si son finales). Un elemento en uso no se puede borrar.
+- **Plantillas de mensajes** (`Configuración → Plantillas de mensajes`): textos reutilizables con marcadores
+  `{nombre}`, `{nombre_pila}`, `{agencia}`, `{cargo}` y `{ubicacion}`. Al registrar un mensaje en la ficha de un lead
+  eliges una plantilla y el texto se rellena con sus datos. Si al lead le falta un dato, el marcador se queda visible
+  para que lo completes a mano. Cada plantilla muestra cuántas veces la has usado y cuántos leads respondieron después,
+  para saber qué texto funciona mejor. Un marcador mal escrito (por ejemplo `{nombr}`) se avisa al guardarla.
+- **Exportar a CSV**: leads (con los filtros del listado), mensajes, seguimientos, agencias y plantillas, desde
+  `Leads → Exportar CSV` o `Configuración → Importar y exportar`.
+- **Importar leads desde CSV** (`Leads → Importar CSV`):
+  1. Descarga la plantilla, que trae las columnas y una fila de ejemplo con tus valores reales.
+  2. Rellénala en Excel o Google Sheets y súbela.
+  3. Revisa el informe fila a fila: qué entra, qué tiene errores y qué está duplicado.
+  4. Confirma. Nada se guarda hasta que confirmas.
+
+  Más detalles de la importación:
+  - Las agencias que no existan se crean solas. Los tipos, canales y etapas nuevos solo se crean si marcas la opción.
+  - Se omiten las filas cuya URL de perfil ya está en el CRM, y se avisa si un nombre ya existe.
+  - Acepta `;` o `,` como separador, UTF-8 o el formato de Excel (Windows-1252), y un archivo exportado por el propio
+    CRM (la columna `id` se ignora). Admite un máximo de 200 filas y 1 MB por archivo.
 
 ## Modelo de datos (tercera forma normal)
 
@@ -46,7 +64,8 @@ companies     (id, name UNIQUE, website, linkedin_url, notes)
 leads         (id, full_name, headline, profile_url UNIQUE, location, notes,
                contact_type_id → contact_types, company_id → companies (opcional),
                channel_id → channels, stage_id → stages)
-messages      (id, lead_id → leads, channel_id → channels,
+message_templates (id, name UNIQUE, content, channel_id → channels (opcional))
+messages      (id, lead_id → leads, channel_id → channels, template_id → message_templates (opcional),
                direction ∈ {sent, received}, sent_at, content)
 follow_ups    (id, lead_id → leads, due_date, description, completed_at)
 mcp_tokens    (id, name, token_hash UNIQUE, token_prefix, expires_at, last_used_at)
@@ -60,7 +79,13 @@ Todas las tablas tienen además `created_at` (y `updated_at`, salvo `mcp_tokens`
 - **3FN**: ningún atributo no clave depende de otro atributo no clave.
   - Los nombres de tipo, canal, etapa y agencia se guardan una sola vez; los leads y los mensajes solo llevan la clave ajena.
   - No se guardan datos derivados: la fecha del último mensaje, quién escribió el último, el próximo
-    seguimiento y las métricas del inicio se calculan con consultas.
+    seguimiento, las métricas del inicio y las estadísticas de cada plantilla (usos, leads contactados y leads que
+    respondieron) se calculan con consultas.
+  - Un mensaje guarda su propio texto final, tal como se envió, y una referencia opcional a la plantilla de la que
+    salió. Ese texto es un dato del mensaje, no se deriva de la plantilla: si editas la plantilla después, los mensajes
+    ya registrados no cambian.
+  - El CSV es solo un formato de intercambio. Al importar, cada nombre de tipo, canal, etapa y agencia se convierte
+    en su clave ajena; no se guarda texto duplicado.
 
 Reglas de integridad:
 
@@ -68,12 +93,15 @@ Reglas de integridad:
 | --- | --- |
 | Borrar un lead | Se borran también sus mensajes y seguimientos (`ON DELETE CASCADE`) |
 | Borrar una agencia | Sus contactos se quedan sin agencia (`ON DELETE SET NULL`) |
+| Borrar una plantilla | Los mensajes se conservan y solo pierden el vínculo con ella (`ON DELETE SET NULL`) |
+| Borrar un canal usado como canal de una plantilla | La plantilla queda sin canal (`ON DELETE SET NULL`) |
 | Borrar un tipo, canal o etapa en uso | Se impide (`ON DELETE RESTRICT`) y la app explica por qué |
 | Registrar dos leads con la misma URL de perfil | Se impide |
 | Repetir nombre en un catálogo o agencia | Se impide |
 
 El esquema está en `src/server/db/schema.ts` y las migraciones SQL en `drizzle/`. La migración
-`0001_seed_catalogs.sql` crea los valores iniciales de los catálogos.
+`0001_seed_catalogs.sql` crea los valores iniciales de los catálogos. Hay cuatro plantillas de ejemplo opcionales en
+`db/seed-templates.sql`, que se cargan con `npm run db:seed-templates:local` (o `:remote`).
 
 ## Servidor MCP
 
@@ -95,9 +123,19 @@ claude mcp add --transport http crm-amz https://TU-WORKER.workers.dev/mcp \
 
 Otros clientes: URL `/mcp` y cabecera `Authorization: Bearer <token>`.
 
-**Herramientas (32):** resumen y opciones, leer/crear/editar en tipos de contacto, canales, etapas, agencias, leads, mensajes y
-seguimientos, filtros especiales (te toca responder, leads sin movimiento) y borrado (`crm_delete_*`: lead, mensaje, seguimiento,
-agencia, etapa, tipo de contacto y canal). Las ediciones son parciales. El borrado respeta las reglas de la tabla anterior.
+**Herramientas (41):**
+- Resumen y opciones.
+- Leer, crear y editar en tipos de contacto, canales, etapas, agencias, leads, mensajes, seguimientos y plantillas.
+- Filtros especiales: te toca responder y leads sin movimiento.
+- Plantillas: `crm_render_message_template` rellena una plantilla con los datos de un lead sin guardar nada, y
+  `crm_create_message` acepta su `templateId`.
+- CSV:
+  - `crm_export_csv` exporta cualquier tabla.
+  - `crm_get_import_format` describe el formato de importación.
+  - `crm_import_leads_csv` revisa por defecto (`dryRun`) y solo importa cuando se llama con `dryRun: false`.
+- Borrado (`crm_delete_*`): lead, mensaje, seguimiento, agencia, etapa, tipo de contacto, canal y plantilla.
+
+Las ediciones son parciales. El borrado respeta las reglas de la tabla anterior.
 El MCP no puede crear ni revocar tokens: eso solo se hace desde la web.
 
 ## Puesta en marcha en local
@@ -149,17 +187,24 @@ Si cambias `wrangler.jsonc`, regenera los tipos con `npm run cf-typegen`.
 | `npm run db:generate` | Genera una migración a partir del esquema |
 | `npm run db:migrate:local` | Aplica las migraciones a la D1 local |
 | `npm run db:migrate:remote` | Aplica las migraciones a la D1 de producción |
+| `npm run db:reset:local` / `:remote` | Vacía todas las tablas y reinicia los ids (irreversible: exporta antes) |
+| `npm run db:seed-catalogs:local` / `:remote` | Vuelve a crear los catálogos iniciales tras un reset |
+| `npm run db:seed-templates:local` / `:remote` | Carga las plantillas de mensajes de ejemplo |
 | `npm run deploy` | Compila, migra en remoto y despliega |
 
 ## API
 
-Todas las rutas aceptan y devuelven JSON. Los errores tienen la forma `{ "error": "...", "fields": { "campo": "mensaje" } }`.
+Todas las rutas aceptan y devuelven JSON, salvo las de exportación y la plantilla de importación, que devuelven CSV.
+Los errores tienen la forma `{ "error": "...", "fields": { "campo": "mensaje" } }`.
 
 | Recurso | Rutas |
 | --- | --- |
 | Catálogos | `GET/POST /api/contact-types`, `GET/PUT/DELETE /api/contact-types/:id` (igual para `channels`, `stages` y `companies`) |
 | Leads | `GET /api/leads?q=&stageId=&contactTypeId=&channelId=&companyId=`, `POST /api/leads`, `GET/PUT/DELETE /api/leads/:id`, `PATCH /api/leads/:id/stage` |
-| Mensajes | `GET/POST /api/leads/:id/messages`, `PUT/DELETE /api/messages/:id` |
+| Mensajes | `GET/POST /api/leads/:id/messages`, `PUT/DELETE /api/messages/:id` (campo opcional `templateId`) |
+| Plantillas | `GET/POST /api/message-templates`, `GET/PUT/DELETE /api/message-templates/:id`, `POST /api/message-templates/:id/render` `{ leadId }` |
+| Exportar | `GET /api/export/{leads,messages,follow-ups,companies,templates}` (los leads aceptan los filtros del listado) |
+| Importar | `GET /api/import/leads/format`, `GET /api/import/leads/template`, `POST /api/import/leads` `{ csv, dryRun = true, createMissingCatalogs = false }` |
 | Seguimientos | `GET/POST /api/leads/:id/follow-ups`, `GET /api/follow-ups` (pendientes), `PUT/DELETE /api/follow-ups/:id` |
 | Inicio | `GET /api/dashboard` |
 | Tokens MCP | `GET/POST /api/mcp-tokens`, `DELETE /api/mcp-tokens/:id` (el token en claro solo se devuelve al crearlo) |

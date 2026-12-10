@@ -91,6 +91,23 @@ export const leads = sqliteTable(
   ],
 );
 
+/**
+ * Plantilla de mensaje reutilizable. El texto puede llevar marcadores como {nombre_pila} o
+ * {agencia} que se rellenan con los datos del lead al usarla (ver src/lib/templates.ts).
+ * `channelId` es opcional: indica para qué canal está pensada (p. ej. invitación de LinkedIn).
+ */
+export const messageTemplates = sqliteTable(
+  'message_templates',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull().unique(),
+    content: text('content').notNull(),
+    channelId: integer('channel_id').references(() => channels.id, { onDelete: 'set null', onUpdate: 'cascade' }),
+    ...timestamps,
+  },
+  (t) => [index('message_templates_channel_idx').on(t.channelId)],
+);
+
 export const MESSAGE_DIRECTIONS = ['sent', 'received'] as const;
 export type MessageDirection = (typeof MESSAGE_DIRECTIONS)[number];
 
@@ -108,11 +125,17 @@ export const messages = sqliteTable(
     direction: text('direction', { enum: MESSAGE_DIRECTIONS }).notNull(),
     sentAt: text('sent_at').notNull(),
     content: text('content').notNull(),
+    /**
+     * Plantilla en la que se basó el mensaje (opcional). El texto final se guarda en `content`
+     * porque es distinto del de la plantilla (marcadores rellenados y retoques): no es un dato repetido.
+     */
+    templateId: integer('template_id').references(() => messageTemplates.id, { onDelete: 'set null', onUpdate: 'cascade' }),
     ...timestamps,
   },
   (t) => [
     index('messages_lead_idx').on(t.leadId, t.sentAt),
     index('messages_channel_idx').on(t.channelId),
+    index('messages_template_idx').on(t.templateId),
     check('messages_direction_check', sql`${t.direction} in ('sent', 'received')`),
   ],
 );
@@ -150,6 +173,7 @@ export const mcpTokens = sqliteTable('mcp_tokens', {
 });
 
 export type McpToken = typeof mcpTokens.$inferSelect;
+export type MessageTemplate = typeof messageTemplates.$inferSelect;
 export type ContactType = typeof contactTypes.$inferSelect;
 export type Channel = typeof channels.$inferSelect;
 export type Stage = typeof stages.$inferSelect;

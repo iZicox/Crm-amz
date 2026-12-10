@@ -195,6 +195,8 @@ details.inline-edit > summary { cursor: pointer; color: var(--accent); font-size
 details.inline-edit > summary::-webkit-details-marker { display: none; }
 details.inline-edit[open] { width: 100%; }
 details.inline-edit[open] > summary { margin-bottom: 0.75rem; display: inline-block; }
+details.inline-edit > summary.btn { display: inline-flex; font-size: 0.9rem; }
+details.inline-edit > summary.btn-primary { color: #fff; }
 
 .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; }
 .pipeline a {
@@ -326,3 +328,37 @@ details.inline-edit[open] > summary { margin-bottom: 0.75rem; display: inline-bl
 code { background: var(--bg); padding: 0.05rem 0.3rem; border-radius: 4px; font-size: 0.9em; }
 #token-result[hidden], #token-form[hidden] { display: none; }
 #token-list[hidden]{display:none}
+
+/* Plantillas */
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.25rem; }
+.chip {
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); }
+.counter { display: block; text-align: right; color: var(--muted); font-size: 0.78rem; }
+.placeholder-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: 0.9rem; }
+.template-picker { padding: 0.75rem; background: var(--bg); border-radius: 8px; }
+.template-notice:empty { display: none; }
+.template-notice { color: var(--ok); }
+.template-notice.warn { color: var(--warn); font-weight: 600; }
+
+/* Importación */
+.header-actions { width: auto; }
+.import-notes { margin: 0; padding-left: 1.1rem; }
+#import-report[hidden], #import-done[hidden] { display: none; }
+[data-to-create] { margin: 0.75rem 0; }
+[data-to-create] p { margin: 0.25rem 0; }
+
+@media (max-width: 720px) {
+  .chip { min-height: 36px; padding: 0.3rem 0.7rem; }
+  .header-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .header-actions > .btn-primary { grid-column: 1 / -1; grid-row: 1; }
+}

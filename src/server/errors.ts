@@ -8,7 +8,7 @@ export class HttpError extends Error {
   }
 }
 
-export const notFound = (what: string) => new HttpError(404, `${what} no encontrado.`);
+export const notFound = (what: string, feminine = false) => new HttpError(404, `${what} no ${feminine ? 'encontrada' : 'encontrado'}.`);
 
 /** Ejecuta un borrado y, si una clave ajena lo impide, responde con un mensaje claro. */
 export async function deleteOrExplain<T>(remove: () => Promise<T>, inUseMessage: string): Promise<T> {

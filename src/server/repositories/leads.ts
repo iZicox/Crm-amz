@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, like, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { channels, companies, contactTypes, followUps, leads, messages, stages } from '../db/schema';
+import { channels, companies, contactTypes, followUps, leads, messageTemplates, messages, stages } from '../db/schema';
 import type { LeadFilters, LeadInput } from '../../lib/validation';
 import { nowUtc } from './shared';
 
@@ -15,6 +15,7 @@ const leadSummaryColumns = {
   headline: leads.headline,
   profileUrl: leads.profileUrl,
   location: leads.location,
+  notes: leads.notes,
   contactTypeId: leads.contactTypeId,
   contactTypeName: contactTypes.name,
   companyId: leads.companyId,
@@ -68,10 +69,8 @@ export function leadRepository(db: Db) {
     },
 
     async get(id: number) {
-      const [summary] = await baseQuery().where(eq(leads.id, id));
-      if (!summary) return null;
-      const [{ notes }] = await db.select({ notes: leads.notes }).from(leads).where(eq(leads.id, id));
-      return { ...summary, notes };
+      const [row] = await baseQuery().where(eq(leads.id, id));
+      return row ?? null;
     },
 
     async create(input: LeadInput) {
@@ -131,9 +130,12 @@ export function messageRepository(db: Db) {
           direction: messages.direction,
           sentAt: messages.sentAt,
           content: messages.content,
+          templateId: messages.templateId,
+          templateName: messageTemplates.name,
         })
         .from(messages)
         .innerJoin(channels, eq(messages.channelId, channels.id))
+        .leftJoin(messageTemplates, eq(messages.templateId, messageTemplates.id))
         .where(eq(messages.leadId, leadId))
         .orderBy(desc(messages.sentAt), desc(messages.id));
     },
@@ -154,6 +156,28 @@ export function messageRepository(db: Db) {
         .innerJoin(channels, eq(messages.channelId, channels.id))
         .orderBy(desc(messages.sentAt), desc(messages.id))
         .limit(limit);
+    },
+
+    /** Todos los mensajes con los nombres de lead, canal y plantilla (para exportar). */
+    listAll() {
+      return db
+        .select({
+          id: messages.id,
+          leadId: messages.leadId,
+          leadName: leads.fullName,
+          leadProfileUrl: leads.profileUrl,
+          channelName: channels.name,
+          direction: messages.direction,
+          sentAt: messages.sentAt,
+          content: messages.content,
+          templateName: messageTemplates.name,
+          createdAt: messages.createdAt,
+        })
+        .from(messages)
+        .innerJoin(leads, eq(messages.leadId, leads.id))
+        .innerJoin(channels, eq(messages.channelId, channels.id))
+        .leftJoin(messageTemplates, eq(messages.templateId, messageTemplates.id))
+        .orderBy(asc(leads.fullName), asc(messages.sentAt), asc(messages.id));
     },
 
     async get(id: number) {
@@ -208,6 +232,15 @@ export function followUpRepository(db: Db) {
         .from(followUps)
         .innerJoin(leads, eq(followUps.leadId, leads.id))
         .where(isNull(followUps.completedAt))
+        .orderBy(asc(followUps.dueDate), asc(followUps.id));
+    },
+
+    /** Todos, pendientes y completados (para exportar). */
+    listAll() {
+      return db
+        .select({ ...columns, leadProfileUrl: leads.profileUrl, createdAt: followUps.createdAt })
+        .from(followUps)
+        .innerJoin(leads, eq(followUps.leadId, leads.id))
         .orderBy(asc(followUps.dueDate), asc(followUps.id));
     },
 

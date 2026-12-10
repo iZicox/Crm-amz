@@ -46,6 +46,8 @@ const nextPosition = (stages.at(-1)?.position ?? 0) + 1;
     <a class="btn btn-sm" href="#tipos">Tipos de contacto</a>
     <a class="btn btn-sm" href="#canales">Canales</a>
     <a class="btn btn-sm" href="#etapas">Etapas</a>
+    <a class="btn btn-sm" href="/configuracion/plantillas">Plantillas de mensajes</a>
+    <a class="btn btn-sm" href="#datos">Importar y exportar</a>
     <a class="btn btn-sm" href="#mcp">Acceso MCP</a>
   </nav>
 
@@ -198,6 +200,22 @@ const nextPosition = (stages.at(-1)?.position ?? 0) + 1;
         <button class="btn btn-primary btn-sm" type="submit">Añadir</button>
       </div>
     </form>
+  </section>
+
+  <section class="card" id="datos">
+    <h2>Importar y exportar</h2>
+    <p class="muted small">
+      Descarga tus datos en CSV (se abren en Excel o Google Sheets). Para cargar leads desde un CSV usa la importación, que
+      revisa el archivo antes de guardar nada.
+    </p>
+    <div class="form-actions">
+      <a class="btn btn-sm" href="/api/export/leads" download>Leads</a>
+      <a class="btn btn-sm" href="/api/export/messages" download>Mensajes</a>
+      <a class="btn btn-sm" href="/api/export/follow-ups" download>Seguimientos</a>
+      <a class="btn btn-sm" href="/api/export/companies" download>Agencias</a>
+      <a class="btn btn-sm" href="/api/export/templates" download>Plantillas</a>
+      <a class="btn btn-sm btn-primary" href="/leads/importar">Importar leads desde CSV</a>
+    </div>
   </section>
 
   <section class="card" id="mcp">

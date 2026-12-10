@@ -45,7 +45,7 @@ export const stageRoutes = new Hono<AppEnv>()
   .get('/', async (c) => c.json(await stageRepository(c.var.db).listWithUsage()))
   .get('/:id', idParam, async (c) => {
     const row = await stageRepository(c.var.db).get(c.req.valid('param').id);
-    if (!row) throw notFound('Etapa');
+    if (!row) throw notFound('Etapa', true);
     return c.json(row);
   })
   .post('/', validate('json', stageInput), async (c) => {
@@ -53,7 +53,7 @@ export const stageRoutes = new Hono<AppEnv>()
   })
   .put('/:id', idParam, validate('json', stageInput), async (c) => {
     const row = await stageRepository(c.var.db).update(c.req.valid('param').id, c.req.valid('json'));
-    if (!row) throw notFound('Etapa');
+    if (!row) throw notFound('Etapa', true);
     return c.json(row);
   })
   .delete('/:id', idParam, async (c) => {
@@ -61,7 +61,7 @@ export const stageRoutes = new Hono<AppEnv>()
       () => stageRepository(c.var.db).remove(c.req.valid('param').id),
       'No se puede borrar: hay leads en esta etapa. Muévelos antes a otra.',
     );
-    if (!row) throw notFound('Etapa');
+    if (!row) throw notFound('Etapa', true);
     return c.body(null, 204);
   });
 
@@ -69,7 +69,7 @@ export const companyRoutes = new Hono<AppEnv>()
   .get('/', async (c) => c.json(await companyRepository(c.var.db).listWithUsage()))
   .get('/:id', idParam, async (c) => {
     const row = await companyRepository(c.var.db).get(c.req.valid('param').id);
-    if (!row) throw notFound('Agencia');
+    if (!row) throw notFound('Agencia', true);
     return c.json(row);
   })
   .post('/', validate('json', companyInput), async (c) => {
@@ -77,11 +77,11 @@ export const companyRoutes = new Hono<AppEnv>()
   })
   .put('/:id', idParam, validate('json', companyInput), async (c) => {
     const row = await companyRepository(c.var.db).update(c.req.valid('param').id, c.req.valid('json'));
-    if (!row) throw notFound('Agencia');
+    if (!row) throw notFound('Agencia', true);
     return c.json(row);
   })
   .delete('/:id', idParam, async (c) => {
     const row = await companyRepository(c.var.db).remove(c.req.valid('param').id);
-    if (!row) throw notFound('Agencia');
+    if (!row) throw notFound('Agencia', true);
     return c.body(null, 204);
   });
